@@ -58,6 +58,14 @@ All of it is adjustable:
   `axisMax` set to a stack's total makes a summary bar fill its card rather
   than stopping short at a round number; `axisStep: 1` keeps a count axis on
   whole numbers.
+- Point markers are solid rather than ringed. chart.js rings a point in 1px
+  by default, and a ring in the surface colour eats most of a small marker,
+  leaving a core too faint to pick out against its own line — so a reader
+  could not see where the measurements actually were. Default radius is `3`.
+- `barEnds` picks which ends of a bar take the radius: `'end'` (the default)
+  rounds the end a bar grows toward and leaves the baseline square, because a
+  column rounded where it meets its axis reads as floating above it.
+  `'both'` makes a pill, which is what a single summary bar wants.
 - A stacked bar rounds only the outer ends of each stack, worked out per
   category. chart.js applies `borderRadius` per segment and, with its default
   `borderSkipped`, only the last dataset gets a rounded outer edge — so a

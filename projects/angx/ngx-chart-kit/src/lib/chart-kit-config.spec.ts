@@ -204,7 +204,7 @@ describe('buildChartKitOptions', () => {
     const datasets = buildChartKitDatasets(
       input('hbar', {
         stacked: true,
-        seriesStyle: { barRadius: 6 },
+        seriesStyle: { barRadius: 6, barEnds: 'both' },
         data: {
           labels: ['Mix'],
           series: [
@@ -221,7 +221,8 @@ describe('buildChartKitOptions', () => {
         dataIndex: 0,
       });
 
-    // First segment takes the left end, last takes the right, middle nothing.
+    // With barEnds 'both' the first segment takes the left end, the last
+    // takes the right, and the middle rounds nothing.
     expect(corners(0)).toEqual({ topLeft: 6, bottomLeft: 6, topRight: 0, bottomRight: 0 });
     expect(corners(1)).toEqual({ topLeft: 0, bottomLeft: 0, topRight: 0, bottomRight: 0 });
     expect(corners(2)).toEqual({ topLeft: 0, bottomLeft: 0, topRight: 6, bottomRight: 6 });
@@ -232,7 +233,7 @@ describe('buildChartKitOptions', () => {
     const datasets = buildChartKitDatasets(
       input('bar', {
         stacked: true,
-        seriesStyle: { barRadius: 4 },
+        seriesStyle: { barRadius: 4, barEnds: 'both' },
         data: {
           labels: ['Jan'],
           series: [
@@ -253,10 +254,50 @@ describe('buildChartKitOptions', () => {
     expect(corners(1)).toEqual({ bottomLeft: 0, bottomRight: 0, topLeft: 0, topRight: 0 });
   });
 
+  it('leaves a stack baseline square by default', () => {
+    const datasets = buildChartKitDatasets(
+      input('bar', {
+        stacked: true,
+        seriesStyle: { barRadius: 5 },
+        data: {
+          labels: ['Dec'],
+          series: [
+            { label: 'Lower', data: [3] },
+            { label: 'Upper', data: [2] },
+          ],
+        },
+      }),
+    );
+    const corners = (index: number) =>
+      (datasets[index].borderRadius as (c: { dataIndex: number }) => ChartKitCorners)({
+        dataIndex: 0,
+      });
+
+    // A column rounded where it meets its axis reads as floating above it,
+    // so only the top of the stack is rounded.
+    expect(corners(0)).toEqual({ bottomLeft: 0, bottomRight: 0, topLeft: 0, topRight: 0 });
+    expect(corners(1)).toEqual({ bottomLeft: 0, bottomRight: 0, topLeft: 5, topRight: 5 });
+  });
+
   it('leaves an unstacked bar a plain radius', () => {
     const [bar] = buildChartKitDatasets(input('bar', { seriesStyle: { barRadius: 3 } }));
     expect(bar.borderRadius).toBe(3);
+    // chart.js's own default already leaves the baseline square.
     expect(bar.borderSkipped).toBeUndefined();
+
+    const [pill] = buildChartKitDatasets(
+      input('bar', { seriesStyle: { barRadius: 3, barEnds: 'both' } }),
+    );
+    expect(pill.borderSkipped).toBe(false);
+  });
+
+  it('draws solid point markers, not ringed ones', () => {
+    const [area] = buildChartKitDatasets(input('area'));
+    // A 1px ring in the surface colour eats most of a small marker, so the
+    // dot is solid and the reader can see where the measurements are.
+    expect(area.pointBorderWidth).toBe(0);
+    expect(area.pointBorderColor).toBe(area.borderColor);
+    expect(area.pointRadius).toBe(3);
   });
 
   it('bounds the primary value axis, and only that one', () => {

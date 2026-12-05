@@ -78,6 +78,19 @@ export interface ChartKitSeriesStyle {
    * in a wide card does not draw three slabs. Default `48`.
    */
   readonly barThickness?: number;
+
+  /**
+   * Which ends of a bar take {@link ChartKitSeriesStyle.barRadius}.
+   *
+   * `'end'`, the default, rounds only the end a bar grows toward — the top of
+   * a column, the right of a horizontal bar — and leaves the baseline square,
+   * because a bar rounded where it meets its axis reads as floating above it.
+   *
+   * `'both'` rounds the baseline too, which is what a single summary bar
+   * wants: with no axis drawn there is no baseline to sit on, and the bar
+   * should read as a pill.
+   */
+  readonly barEnds?: 'end' | 'both';
 }
 
 /** One named run of values, aligned with {@link ChartKitData.labels}. */

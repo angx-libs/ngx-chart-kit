@@ -60,7 +60,7 @@ const PAYMENTS: ChartKitData = {
           caption="Cases opened per month"
           categoryHeader="Month"
           [stacked]="true"
-          [seriesStyle]="{ barRadius: 0, barWidth: 0.45 }"
+          [seriesStyle]="{ barRadius: 3, barWidth: 0.55 }"
           [axisStep]="1"
           [height]="260"
         />
@@ -74,7 +74,7 @@ const PAYMENTS: ChartKitData = {
           caption="Payments per month"
           categoryHeader="Month"
           [legend]="false"
-          [seriesStyle]="{ pointRadius: 3, fillOpacity: 0.1 }"
+          [seriesStyle]="{ fillOpacity: 0.1 }"
           [axisMax]="500"
           [axisStep]="50"
           [valueFormat]="money"
@@ -103,7 +103,7 @@ const PAYMENTS: ChartKitData = {
         [axisMin]="0"
         [axisMax]="mixTotal()"
         [showShare]="true"
-        [seriesStyle]="{ barRadius: 6, barWidth: 1, barThickness: 12 }"
+        [seriesStyle]="{ barRadius: 6, barWidth: 1, barThickness: 12, barEnds: 'both' }"
         [height]="28"
       />
       <!--

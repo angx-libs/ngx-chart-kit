@@ -47,11 +47,12 @@ const DEFAULT_STYLE: Required<ChartKitSeriesStyle> = {
   // looks. A wash under the line, a slim bar, a corner that is softened
   // rather than rounded off.
   fillOpacity: 0.12,
-  pointRadius: 2.5,
+  pointRadius: 3,
   lineWidth: 2,
   barRadius: 2,
   barWidth: 0.62,
   barThickness: 48,
+  barEnds: 'end',
 };
 
 /** Forms that draw arcs around a centre and so have no cartesian scales. */
@@ -111,6 +112,7 @@ function resolveStyle(
     barWidth: seriesStyle?.barWidth ?? chartStyle?.barWidth ?? DEFAULT_STYLE.barWidth,
     barThickness:
       seriesStyle?.barThickness ?? chartStyle?.barThickness ?? DEFAULT_STYLE.barThickness,
+    barEnds: seriesStyle?.barEnds ?? chartStyle?.barEnds ?? DEFAULT_STYLE.barEnds,
   };
 }
 
@@ -145,6 +147,7 @@ export interface ChartKitDataset {
   pointHoverRadius?: number;
   pointBackgroundColor?: string;
   pointBorderColor?: string;
+  pointBorderWidth?: number;
   spanGaps?: boolean;
   hoverOffset?: number;
   hidden?: boolean;
@@ -270,9 +273,12 @@ function stackCorners(
   trailing: boolean,
   horizontal: boolean,
   radius: number,
+  barEnds: 'end' | 'both',
 ): ChartKitCorners {
   // A horizontal stack grows left to right, a vertical one bottom to top.
-  const start = leading ? radius : 0;
+  // The leading end is the baseline, which stays square unless asked
+  // otherwise: a column rounded where it meets its axis reads as floating.
+  const start = leading && barEnds === 'both' ? radius : 0;
   const end = trailing ? radius : 0;
   return horizontal
     ? { topLeft: start, bottomLeft: start, topRight: end, bottomRight: end }
@@ -372,9 +378,15 @@ export function buildChartKitDatasets(input: ChartKitRenderInput): ChartKitDatas
                     edges.trailing[seriesIndex][context.dataIndex] ?? false,
                     horizontal,
                     style.barRadius,
+                    style.barEnds,
                   ),
               }
-            : { borderRadius: style.barRadius }),
+            : {
+                borderRadius: style.barRadius,
+                // chart.js's default `borderSkipped: 'start'` already leaves
+                // the baseline square, so only `'both'` has to say anything.
+                ...(style.barEnds === 'both' ? { borderSkipped: false } : {}),
+              }),
           maxBarThickness: style.barThickness,
           // `categoryPercentage` is the share of the slot the whole group
           // takes; `barPercentage` divides that between grouped series. Only
@@ -396,7 +408,12 @@ export function buildChartKitDatasets(input: ChartKitRenderInput): ChartKitDatas
           pointRadius: style.pointRadius,
           pointHoverRadius: style.pointRadius + 2,
           pointBackgroundColor: color,
-          pointBorderColor: theme.surface,
+          pointBorderColor: color,
+          // Solid, not ringed. chart.js rings a point in 1px by default, and
+          // a ring in the surface colour eats most of a small marker and
+          // leaves a core too faint to find on its own line. A reader should
+          // be able to see where the measurements actually are.
+          pointBorderWidth: 0,
           // Left off on purpose: a `null` is missing data, and joining across
           // it would draw a line through a gap the table reports as absent.
           spanGaps: false,
@@ -413,7 +430,8 @@ export function buildChartKitDatasets(input: ChartKitRenderInput): ChartKitDatas
           pointRadius: style.pointRadius,
           pointHoverRadius: style.pointRadius + 2,
           pointBackgroundColor: color,
-          pointBorderColor: theme.surface,
+          pointBorderColor: color,
+          pointBorderWidth: 0,
         };
 
       case 'pie':

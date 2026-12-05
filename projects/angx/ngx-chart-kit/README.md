@@ -125,7 +125,7 @@ interface ChartKitSeries {
   axis?: 'left' | 'right';            // second value axis
   stack?: string;                     // stack group
   style?: ChartKitSeriesStyle;        // tension, fillOpacity, pointRadius, lineWidth,
-                                      // barRadius, barWidth, barThickness
+                                      // barRadius, barWidth, barThickness, barEnds
   colorVar?: string;                  // '--brand-checkout'
   color?: string;                     // fixed; cannot follow a theme change
 }
