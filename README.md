@@ -9,6 +9,13 @@ would be pointless. This one is not thin, and it is not general: it makes four
 specific choices that a wrapper around chart.js's options object cannot make
 for you.
 
+![Every chart type the library draws: bar, horizontal bar, line, area, pie and doughnut](https://raw.githubusercontent.com/angx-libs/ngx-chart-kit/master/docs/every-chart-type.png)
+
+The same page with the theme switched. Not one input was rebound — the colours
+are read from CSS custom properties at draw time.
+
+![The same charts on a dark surface](https://raw.githubusercontent.com/angx-libs/ngx-chart-kit/master/docs/dark-mode.png)
+
 ## Why this exists
 
 **1. Every chart has a text equivalent, and it cannot go stale.**
@@ -172,6 +179,8 @@ One chart, one category axis, one legend and one table. The library registers
 both controllers and orders the datasets so lines draw over bars, whichever
 order you declare them in.
 
+![A stacked bar chart with a margin line drawn over it on a second value axis](https://raw.githubusercontent.com/angx-libs/ngx-chart-kit/master/docs/mixed-chart.png)
+
 ### Two value axes
 
 `axis: 'right'` puts a series on a second value axis — money on the left, a
@@ -283,6 +292,27 @@ cannot add up `$1,234`.
 ```
 
 Each state has a sensible default, so no page has to write its own.
+
+## What it looks like out of the box
+
+Defaults are restrained on purpose: a chart is chrome around a number, and a
+library whose defaults shout has to be undone by everyone who cares how their
+page looks. Bars are slim with a softened corner rather than a rounded end and
+a square baseline, an area is a wash under its line rather than a block of
+colour, grid lines sit at 9% of the text colour, and chart text is 11px in the
+muted colour so it stays below the page's own body text.
+
+These panels are a production dashboard rebuilt with nothing but this library
+and CSS custom properties — stat tiles aside, which are markup and should stay
+that way.
+
+![Stat tiles, a stacked count bar, a payments area chart and a service-mix pill](https://raw.githubusercontent.com/angx-libs/ngx-chart-kit/master/docs/dashboard-panels.png)
+
+The mix bar is a stacked `hbar` with `axes="none"`, `barEnds: 'both'` and its
+axis maximum set to the stack total, which is what makes it fill its card and
+round at both ends. The count axis steps in whole cases via `axisStep`. Its
+legend is ordinary markup, because a share belongs beside its label and
+chart.js's legend draws labels only.
 
 ## Theming
 
