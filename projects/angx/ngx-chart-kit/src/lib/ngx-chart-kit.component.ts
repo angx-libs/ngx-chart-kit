@@ -19,16 +19,28 @@ import type { Chart } from 'chart.js';
 import { loadChartJs } from './chart-js-loader';
 import {
   applyChartKitData,
-  chartJsTypeFor,
+  chartKitFormsUsed,
+  chartKitInstanceKey,
   toChartConfiguration,
   type ChartKitRenderInput,
   type ChartKitUpdatable,
 } from './chart-kit-config';
-import { buildChartKitTable, createDefaultValueFormat } from './chart-kit-table';
+import {
+  buildChartKitTable,
+  chartKitTableToCsv,
+  createDefaultValueFormat,
+  toChartValue,
+} from './chart-kit-table';
+import type { ChartKitHidden } from './chart-kit.types';
 import { readChartKitTheme, type ChartKitStyleSource } from './chart-kit-theme';
+import { CHART_KIT_THEME_ATTRIBUTES, CHART_KIT_WATCH_STYLESHEETS } from './chart-kit-tokens';
 import type {
+  ChartKitAxisFormat,
+  ChartKitCategoryFormat,
   ChartKitData,
+  ChartKitLegendPosition,
   ChartKitPoint,
+  ChartKitSeriesStyle,
   ChartKitTableMode,
   ChartKitType,
   ChartKitValueFormat,
@@ -44,9 +56,6 @@ const TYPE_NAMES: Record<ChartKitType, string> = {
   doughnut: 'doughnut chart',
   radar: 'radar chart',
 };
-
-/** Document attributes a theme switch typically changes. */
-const THEME_ATTRIBUTES = ['class', 'style', 'data-theme', 'data-mode', 'data-color-scheme'];
 
 /** Default height of the drawing area, in CSS pixels. */
 const DEFAULT_HEIGHT = 320;
@@ -79,13 +88,44 @@ let instanceCounter = 0;
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (isBrowser) {
-      <div class="chart-kit__canvas" [style.height.px]="safeHeight()">
+      <div
+        class="chart-kit__canvas"
+        [style.height]="canvasHeight()"
+        [style.aspect-ratio]="aspectRatio() || null"
+      >
         <canvas
           #canvas
           role="img"
           [attr.aria-label]="accessibleName()"
           [attr.aria-describedby]="description() ? descriptionId : null"
+          [class.chart-kit__canvas--idle]="loading() || isEmpty()"
         ></canvas>
+
+        @if (centreSlotVisible()) {
+          <div class="chart-kit__centre" aria-hidden="true">
+            <ng-content select="[chartKitCentre]" />
+          </div>
+        }
+
+        @if (loading()) {
+          <div class="chart-kit__state" role="status">
+            <ng-content select="[chartKitLoading]">
+              <span class="chart-kit__state-text">{{ loadingText() }}</span>
+            </ng-content>
+          </div>
+        } @else if (isEmpty()) {
+          <div class="chart-kit__state">
+            <ng-content select="[chartKitEmpty]">
+              <span class="chart-kit__state-text">{{ emptyText() }}</span>
+            </ng-content>
+          </div>
+        } @else if (failed()) {
+          <div class="chart-kit__state" role="alert">
+            <ng-content select="[chartKitError]">
+              <span class="chart-kit__state-text">{{ errorText() }}</span>
+            </ng-content>
+          </div>
+        }
       </div>
     }
 
@@ -107,11 +147,28 @@ let instanceCounter = 0;
           </tr>
         </thead>
         <tbody>
-          @for (row of table().rows; track $index) {
+          @for (row of table().rows; track $index; let rowIndex = $index) {
             <tr>
               <th scope="row">{{ row.label }}</th>
-              @for (cell of row.cells; track $index) {
-                <td>{{ cell.text }}</td>
+              @for (cell of row.cells; track $index; let cellIndex = $index) {
+                <td>
+                  @if (selectable()) {
+                    <!--
+                      A real button, not a clickable cell: it is reachable by
+                      keyboard, announced as a control, and activates with
+                      Enter and Space without any of that being reimplemented.
+                    -->
+                    <button
+                      type="button"
+                      class="chart-kit__cell-button"
+                      (click)="selectFromTable(rowIndex, cellIndex)"
+                    >
+                      {{ cell.text }}
+                    </button>
+                  } @else {
+                    {{ cell.text }}
+                  }
+                </td>
               }
             </tr>
           }
@@ -128,10 +185,43 @@ let instanceCounter = 0;
     .chart-kit__canvas {
       position: relative;
       width: 100%;
+      /*
+       * Without this a chart in a flex or grid parent can only grow: the
+       * canvas reports its rendered width as its minimum, the track sizes to
+       * it, and the next resize never shrinks. A zero min-width lets the
+       * track size from the container instead.
+       */
+      min-width: 0;
     }
 
     .chart-kit__canvas canvas {
       display: block;
+    }
+
+    .chart-kit__canvas--idle {
+      visibility: hidden;
+    }
+
+    .chart-kit__centre {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      pointer-events: none;
+      text-align: center;
+    }
+
+    .chart-kit__state {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      text-align: center;
+    }
+
+    .chart-kit__state-text {
+      color: var(--chart-kit-muted, inherit);
+      font-size: 0.9em;
     }
 
     /*
@@ -178,11 +268,39 @@ let instanceCounter = 0;
       text-align: right;
       font-variant-numeric: tabular-nums;
     }
+
+    .chart-kit__cell-button {
+      padding: 0;
+      border: 0;
+      background: none;
+      color: inherit;
+      font: inherit;
+      cursor: pointer;
+    }
+
+    /*
+     * A canvas prints as a bitmap at screen resolution, and a hidden table
+     * prints as nothing at all — so a printed page would carry a blurry chart
+     * and none of its numbers. Printing reveals the table instead.
+     */
+    @media print {
+      .chart-kit__data--hidden {
+        position: static;
+        width: auto;
+        height: auto;
+        margin: 0;
+        overflow: visible;
+        white-space: normal;
+        clip-path: none;
+      }
+    }
   `,
 })
 export class NgxChartKitComponent {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly canvasRef = viewChild<ElementRef<HTMLCanvasElement>>('canvas');
+  private readonly themeAttributes = inject(CHART_KIT_THEME_ATTRIBUTES);
+  private readonly watchStylesheets = inject(CHART_KIT_WATCH_STYLESHEETS);
 
   /**
    * Whether this is running in a browser. Read by the template, which renders
@@ -203,7 +321,7 @@ export class NgxChartKitComponent {
    */
   readonly caption = input.required<string>();
 
-  /** Which form to draw. */
+  /** Which form to draw. A series may override it for a mixed chart. */
   readonly type = input<ChartKitType>('bar');
 
   /**
@@ -223,10 +341,24 @@ export class NgxChartKitComponent {
    */
   readonly dataTable = input<ChartKitTableMode>('hidden');
 
-  /** Height of the drawing area, in CSS pixels. Width follows the host. */
-  readonly height = input(DEFAULT_HEIGHT, { transform: numberAttribute });
+  /**
+   * Height of the drawing area: a number of CSS pixels, or any CSS length
+   * (`'60vh'`, `'100%'`, `'clamp(14rem, 30vw, 24rem)'`). Ignored when
+   * {@link aspectRatio} is set. Width always follows the host.
+   */
+  readonly height = input<number | string>(DEFAULT_HEIGHT);
 
-  /** Stack series on top of one another. Applies to bar and area charts. */
+  /**
+   * Width-to-height ratio of the drawing area, as a CSS `aspect-ratio` value.
+   * Set it instead of {@link height} for a chart that should keep its shape
+   * as its column resizes.
+   */
+  readonly aspectRatio = input<string | number | undefined>(undefined);
+
+  /**
+   * Stack series on top of one another. A per-series `stack` name turns
+   * stacking on by itself, so this is the "stack everything together" switch.
+   */
   readonly stacked = input(false, { transform: booleanAttribute });
 
   /**
@@ -234,6 +366,9 @@ export class NgxChartKitComponent {
    * legend of one entry tells a reader nothing the caption has not.
    */
   readonly legend = input(true, { transform: booleanAttribute });
+
+  /** Where the legend sits relative to the plot. */
+  readonly legendPosition = input<ChartKitLegendPosition>('bottom');
 
   /** Show tooltips on hover. */
   readonly tooltips = input(true, { transform: booleanAttribute });
@@ -254,7 +389,10 @@ export class NgxChartKitComponent {
    */
   readonly palette = input<readonly string[] | undefined>(undefined);
 
-  /** Locale for the default number formatting. Defaults to the runtime's. */
+  /**
+   * Locale for the default number formatting. Bind a signal to it and the
+   * charts reformat when the site language changes mid-visit.
+   */
   readonly locale = input<string | undefined>(undefined);
 
   /**
@@ -263,13 +401,56 @@ export class NgxChartKitComponent {
    */
   readonly valueFormat = input<ChartKitValueFormat | undefined>(undefined);
 
+  /**
+   * Formats a number for a value-axis tick. Separate from
+   * {@link valueFormat} because an axis has room for `$1.2M` and none for
+   * `$1,234,567`. Told which axis it is labelling, so a chart with money on
+   * the left and a count on the right can format each.
+   */
+  readonly axisFormat = input<ChartKitAxisFormat | undefined>(undefined);
+
+  /**
+   * Shortens a category label for its axis tick — a date, typically. The
+   * table keeps the full label, since it has room for it.
+   */
+  readonly categoryFormat = input<ChartKitCategoryFormat | undefined>(undefined);
+
+  /** Line and area drawing defaults, overridable per series. */
+  readonly seriesStyle = input<ChartKitSeriesStyle | undefined>(undefined);
+
+  /** Hole size of a doughnut: a percentage string or a number of pixels. */
+  readonly cutout = input<string | number | undefined>(undefined);
+
+  /**
+   * Append each value's share of its series' total — `1,200 (24%)` — to both
+   * the table and the tooltip.
+   */
+  readonly showShare = input(false, { transform: booleanAttribute });
+
+  /**
+   * Render each table value as a button that emits `pointSelect`, so the
+   * chart's data is selectable by keyboard and not only by pointer.
+   */
+  readonly selectable = input(false, { transform: booleanAttribute });
+
+  /** Show the loading state instead of drawing. */
+  readonly loading = input(false, { transform: booleanAttribute });
+
+  /** Text for the built-in loading state, when nothing is projected. */
+  readonly loadingText = input('Loading chart…');
+
+  /** Text for the built-in empty state, when nothing is projected. */
+  readonly emptyText = input('No data to display');
+
+  /** Text for the built-in error state, when nothing is projected. */
+  readonly errorText = input('This chart could not be displayed');
+
   /** Table text for a missing value. Read aloud, so not an empty string. */
   readonly emptyValueText = input('No data');
 
   /**
-   * A point the reader clicked. Supplementary to the table, not a replacement
-   * for it: this is a pointer affordance, and the table is the path that works
-   * without one.
+   * A point the reader clicked, on the canvas or — with {@link selectable} —
+   * on the table.
    */
   readonly pointSelect = output<ChartKitPoint>();
 
@@ -297,11 +478,45 @@ export class NgxChartKitComponent {
   /** Whether the reader has asked for reduced motion. */
   private readonly reducedMotion = signal(false);
 
-  /** Height, with a non-finite binding falling back to the default. */
-  protected readonly safeHeight = computed(() => {
-    const height = this.height();
-    return Number.isFinite(height) && height > 0 ? height : DEFAULT_HEIGHT;
+  /** Set when a draw failed, so the error state can replace the canvas. */
+  protected readonly failed = signal(false);
+
+  /**
+   * What the reader has hidden from the legend. Kept here rather than read
+   * back off the chart instance, because the table has to render it on the
+   * server too, where there is no chart instance to read.
+   */
+  private readonly hidden = signal<ChartKitHidden>({
+    series: new Set<number>(),
+    categories: new Set<number>(),
   });
+
+  /** True when there is nothing to draw: no series, or no value in any. */
+  protected readonly isEmpty = computed(() => {
+    const { series } = this.data();
+    return (
+      series.length === 0 ||
+      series.every((one) => one.data.every((value) => toChartValue(value) === null))
+    );
+  });
+
+  /** The canvas wrapper's height, or `null` when an aspect ratio governs. */
+  protected readonly canvasHeight = computed(() => {
+    if (this.aspectRatio()) {
+      return null;
+    }
+    const height = this.height();
+    if (typeof height === 'string') {
+      return height.trim() || `${DEFAULT_HEIGHT}px`;
+    }
+    const pixels = numberAttribute(height);
+    return Number.isFinite(pixels) && pixels > 0 ? `${pixels}px` : `${DEFAULT_HEIGHT}px`;
+  });
+
+  /** A centre slot only makes sense in the hole of a doughnut. */
+  protected readonly centreSlotVisible = computed(
+    () => this.type() === 'doughnut' && !this.loading() && !this.isEmpty(),
+  );
 
   /**
    * Colours and fonts, re-read from the host's resolved CSS every time
@@ -333,6 +548,9 @@ export class NgxChartKitComponent {
       caption: this.caption(),
       categoryHeader: this.categoryHeader(),
       format: this.format(),
+      showShare: this.showShare(),
+      locale: this.locale(),
+      hidden: this.hidden(),
     }),
   );
 
@@ -345,17 +563,25 @@ export class NgxChartKitComponent {
     caption: this.caption(),
     stacked: this.stacked(),
     legend: this.legend(),
+    legendPosition: this.legendPosition(),
     tooltips: this.tooltips(),
     animate: this.animate() && !this.reducedMotion(),
     beginAtZero: this.beginAtZero(),
     locale: this.locale(),
+    axisFormat: this.axisFormat(),
+    categoryFormat: this.categoryFormat(),
+    seriesStyle: this.seriesStyle(),
+    cutout: this.cutout(),
+    showShare: this.showShare(),
+    hidden: this.hidden(),
     onPointSelect: (point) => this.pointSelect.emit(point),
+    onLegendToggle: (kind, index) => this.toggleHidden(kind, index),
   }));
 
   private chart?: Chart;
 
-  /** The chart.js type the live instance was built with. */
-  private chartJsType?: string;
+  /** Identifies what about the live instance cannot be changed in place. */
+  private instanceKey?: string;
 
   /** Guards against an out-of-order draw resolving after a newer one. */
   private drawToken = 0;
@@ -365,8 +591,26 @@ export class NgxChartKitComponent {
   /** Coalesces a burst of theme notifications into one re-read. */
   private themeRefreshScheduled = false;
 
+  /**
+   * Identity of the current series set. Hidden state is stored by index, so
+   * it has to be dropped when the indices stop meaning what they meant — a
+   * series removed would otherwise leave the wrong column hidden.
+   */
+  private readonly seriesIdentity = computed(() =>
+    this.data()
+      .series.map((series) => series.key ?? series.label)
+      .join(' '),
+  );
+
   constructor() {
     const destroyRef = inject(DestroyRef);
+
+    effect(() => {
+      this.seriesIdentity();
+      // Untracked write: this effect exists to clear state when the identity
+      // changes, and reading `hidden` here would make it depend on itself.
+      this.hidden.set({ series: new Set<number>(), categories: new Set<number>() });
+    });
 
     if (this.isBrowser) {
       this.watchColorScheme(destroyRef);
@@ -374,15 +618,18 @@ export class NgxChartKitComponent {
 
     effect(() => {
       const input = this.renderInput();
+      const idle = this.loading() || this.isEmpty();
       // Reading the view child here is what drives the first draw: the signal
       // is unset until the canvas is in the DOM, and setting it re-runs this
       // effect. On the server it never resolves, so nothing is ever drawn.
       const canvas = this.canvasRef()?.nativeElement;
-      if (!canvas) {
+      if (!canvas || idle) {
         return;
       }
+
       void this.draw(input, canvas).catch((error: unknown) => {
         if (!this.destroyed) {
+          this.failed.set(true);
           this.renderError.emit(error);
         }
       });
@@ -398,19 +645,92 @@ export class NgxChartKitComponent {
   /**
    * Re-reads the host's CSS and redraws.
    *
-   * The component already watches `prefers-color-scheme` and the attributes a
-   * theme switch usually changes, which covers the common cases. Call this
-   * when a theme is switched some other way — a stylesheet swapped at runtime,
-   * a custom property set from script on an ancestor.
+   * The component already watches `prefers-color-scheme`, the documented theme
+   * attributes and (by default) `<head>` for stylesheet changes, which covers
+   * every switcher I know of. Call this for anything else — a custom property
+   * set from script on an ancestor, say.
    */
   refreshTheme(): void {
     this.themeRevision.update((revision) => revision + 1);
   }
 
+  /**
+   * The chart as a data URL, or `null` before it has been drawn, on the
+   * server, or while a loading or empty state is showing.
+   */
+  toImage(type = 'image/png', quality?: number): string | null {
+    const canvas = this.canvasRef()?.nativeElement;
+    if (!canvas || !this.chart) {
+      return null;
+    }
+    return canvas.toDataURL(type, quality);
+  }
+
+  /**
+   * The chart's data as CSV, with raw numbers rather than formatted text — a
+   * spreadsheet cannot add up `$1,234`. Available on the server too, since it
+   * is built from the table model rather than from the canvas.
+   */
+  toCsv(): string {
+    return chartKitTableToCsv(this.table());
+  }
+
+  /**
+   * Emits `pointSelect` for a table cell activated by click or keyboard.
+   *
+   * The arguments are positions in the rendered table, which is why the model
+   * carries the original indices: with a series hidden, the third column is
+   * not the third series.
+   */
+  protected selectFromTable(rowPosition: number, cellPosition: number): void {
+    const row = this.table().rows[rowPosition];
+    const cell = row?.cells[cellPosition];
+    if (!row || !cell) {
+      return;
+    }
+
+    const series = this.data().series[cell.seriesIndex];
+    if (!series) {
+      return;
+    }
+
+    this.pointSelect.emit({
+      seriesIndex: cell.seriesIndex,
+      pointIndex: row.index,
+      seriesLabel: series.label,
+      seriesKey: series.key,
+      label: row.label,
+      value: cell.value,
+    });
+  }
+
+  /**
+   * Records that the reader hid or showed something from the legend, so the
+   * table drops the same column or row. chart.js has already done the hiding
+   * on the canvas by the time this runs.
+   */
+  private toggleHidden(kind: 'series' | 'category', index: number): void {
+    this.hidden.update((current) => {
+      const series = new Set(current.series);
+      const categories = new Set(current.categories);
+      const target = kind === 'series' ? series : categories;
+
+      if (target.has(index)) {
+        target.delete(index);
+      } else {
+        target.add(index);
+      }
+
+      return { series, categories };
+    });
+  }
+
   /** Draws or updates the chart. */
   private async draw(input: ChartKitRenderInput, canvas: HTMLCanvasElement): Promise<void> {
     const token = (this.drawToken += 1);
-    const ChartConstructor = await loadChartJs(input.type);
+    // A mixed chart needs every controller it draws with registered before
+    // the instance is constructed, not just the base type's.
+    const ChartConstructor = await loadChartJs(chartKitFormsUsed(input.type, input.data));
 
     // Between the await and here, the component may have been destroyed or a
     // newer input may have started its own draw. Either way this one is void.
@@ -418,27 +738,29 @@ export class NgxChartKitComponent {
       return;
     }
 
-    const chartJsType = chartJsTypeFor(input.type);
+    const instanceKey = chartKitInstanceKey(input);
 
-    if (this.chart && this.chartJsType === chartJsType) {
+    if (this.chart && this.instanceKey === instanceKey) {
       // The reactive path: same canvas, same instance, same hover state.
       // `line` and `area` share a controller, as do `bar` and `hbar`, so
       // switching between those pairs comes through here too.
       applyChartKitData(this.chart as unknown as ChartKitUpdatable, input);
+      this.failed.set(false);
       return;
     }
 
     this.chart?.destroy();
     this.chart = new ChartConstructor(canvas, toChartConfiguration(input));
-    this.chartJsType = chartJsType;
+    this.instanceKey = instanceKey;
+    this.failed.set(false);
     this.chartCreate.emit(this.chart);
   }
 
   /**
    * Watches for the things that change a chart's colours: the OS colour
-   * scheme, and the document attributes an in-app theme toggle sets. The
-   * second matters more in practice — most applications switch themes with a
-   * class on `<html>`, not by asking the OS.
+   * scheme, the document attributes a theme toggle sets, and — because a
+   * switcher that swaps a stylesheet changes every custom property on the
+   * page without touching a single attribute — `<head>` itself.
    */
   private watchColorScheme(destroyRef: DestroyRef): void {
     const onSchemeChange = () => this.scheduleThemeRefresh();
@@ -465,11 +787,25 @@ export class NgxChartKitComponent {
 
     if (typeof MutationObserver === 'function') {
       const observer = new MutationObserver(onSchemeChange);
+      const attributeFilter = [...this.themeAttributes];
+
       for (const element of [document.documentElement, document.body, this.host.nativeElement]) {
         if (element) {
-          observer.observe(element, { attributes: true, attributeFilter: THEME_ATTRIBUTES });
+          observer.observe(element, { attributes: true, attributeFilter });
         }
       }
+
+      if (this.watchStylesheets && document.head) {
+        observer.observe(document.head, {
+          childList: true,
+          subtree: true,
+          attributes: true,
+          // A switcher commonly flips which sheet applies rather than
+          // removing one, and `media="not all"` is how it does that.
+          attributeFilter: ['media', 'href', 'disabled'],
+        });
+      }
+
       destroyRef.onDestroy(() => observer.disconnect());
     }
   }

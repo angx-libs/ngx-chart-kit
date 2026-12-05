@@ -42,6 +42,39 @@
 </section>
 
 <section class="panel">
+  <div class="panel__head">
+    <h2>Mixed chart, two value axes, stacked groups</h2>
+    <div class="controls">
+      <button type="button" (click)="exportCsv()">Export CSV</button>
+      <button type="button" (click)="exportImage()">Export PNG</button>
+    </div>
+  </div>
+  <p class="note">
+    Two stacked bar series on a money axis, with a margin line on a second axis at the right.
+    One chart, one category axis, one legend &mdash; and one table. Axis ticks are compacted
+    (<code>$126K</code>) while the table keeps the full figure. Hide a series from the legend and
+    its column leaves the table too.
+  </p>
+  <chart-kit
+    #mixedChart
+    type="bar"
+    [data]="mixed"
+    caption="Revenue and gross margin"
+    description="New and expansion revenue, stacked, against gross margin percentage."
+    categoryHeader="Month"
+    [valueFormat]="revenueFormat"
+    [axisFormat]="revenueAxisFormat"
+    [dataTable]="tableMode()"
+    [selectable]="true"
+    [height]="320"
+    (pointSelect)="onPointSelect($event)"
+  />
+  @if (exported()) {
+    <p class="note note--mono">{{ exported() }}</p>
+  }
+</section>
+
+<section class="panel">
   <h2>Every chart type</h2>
   <p class="note" aria-live="polite">{{ selectedText() }}</p>
 
@@ -60,7 +93,9 @@
           [categoryHeader]="categoryHeaderFor(entry.type)"
           [stacked]="isStacked(entry.type)"
           [valueFormat]="isSpend(entry.type) ? spendFormat : undefined"
+          [showShare]="isShare(entry.type)"
           [dataTable]="tableMode()"
+          [selectable]="true"
           [height]="280"
           (pointSelect)="onPointSelect($event)"
         />
@@ -85,6 +120,45 @@
       </li>
     }
   </ul>
+</section>
+
+<section class="panel">
+  <h2>Doughnut with a centre label, and an empty state</h2>
+  <p class="note">
+    The centre is a projected slot, so it is ordinary markup rather than canvas text &mdash; it
+    stays selectable, scales with the page font and needs no plugin. The second chart has nothing
+    to draw and says so, without any page writing its own empty state.
+  </p>
+  <div class="grid">
+    <article class="card">
+      <chart-kit
+        type="doughnut"
+        [data]="dataFor('doughnut')"
+        caption="Spend by environment"
+        categoryHeader="Environment"
+        [valueFormat]="spendFormat"
+        [showShare]="true"
+        [cutout]="'72%'"
+        [dataTable]="tableMode()"
+        [height]="280"
+      >
+        <div chartKitCentre>
+          <strong class="centre-value">$27,000</strong>
+          <span class="centre-label">total monthly</span>
+        </div>
+      </chart-kit>
+    </article>
+    <article class="card">
+      <chart-kit
+        type="bar"
+        [data]="{ labels: ['Jan', 'Feb', 'Mar'], series: [{ label: 'Signups', data: [] }] }"
+        caption="Signups this quarter"
+        categoryHeader="Month"
+        [dataTable]="tableMode()"
+        [height]="280"
+      />
+    </article>
+  </div>
 </section>
 
 <footer class="page-footer">

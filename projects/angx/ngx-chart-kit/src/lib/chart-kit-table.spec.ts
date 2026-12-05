@@ -3,6 +3,8 @@ import {
   buildChartKitTable,
   chartKitLabels,
   chartKitRowCount,
+  chartKitSeriesTotal,
+  chartKitTableToCsv,
   createDefaultValueFormat,
   toChartValue,
 } from './chart-kit-table';
@@ -104,7 +106,7 @@ describe('buildChartKitTable', () => {
       labels: ['Q1', 'Q2'],
       series: [{ label: 'Revenue', data: [100, null] }],
     });
-    expect(result.rows[1].cells[0]).toEqual({ value: null, text: 'No data' });
+    expect(result.rows[1].cells[0]).toEqual({ value: null, text: 'No data', seriesIndex: 0 });
   });
 
   it('fills cells a short series does not reach', () => {
@@ -129,29 +131,32 @@ describe('buildChartKitTable', () => {
     expect(result.rows[1].cells[0].value).toBe(200);
   });
 
-  it('gives a formatter the position of the value, not just the value', () => {
+  it('gives a formatter the position of the value, and its series key', () => {
     const seen: string[] = [];
     const result = buildChartKitTable({
       data: {
         labels: ['Q1', 'Q2'],
         series: [
-          { label: 'Revenue', data: [1, 2] },
+          { label: 'Revenue', key: 'rev', data: [1, 2] },
           { label: 'Costs', data: [3, 4] },
         ],
       },
       caption: 'Chart',
       categoryHeader: 'Quarter',
       format: (value, context) => {
-        seen.push(`${context.seriesLabel}/${context.label}/${context.seriesIndex}:${context.pointIndex}`);
+        seen.push(
+          `${context.seriesKey ?? '-'}/${context.seriesLabel}/${context.label}/` +
+            `${context.seriesIndex}:${context.pointIndex}`,
+        );
         return `v${value}`;
       },
     });
 
     expect(seen).toEqual([
-      'Revenue/Q1/0:0',
-      'Costs/Q1/1:0',
-      'Revenue/Q2/0:1',
-      'Costs/Q2/1:1',
+      'rev/Revenue/Q1/0:0',
+      '-/Costs/Q1/1:0',
+      'rev/Revenue/Q2/0:1',
+      '-/Costs/Q2/1:1',
     ]);
     expect(result.rows[0].cells[1].text).toBe('v3');
   });
@@ -182,5 +187,145 @@ describe('createDefaultValueFormat', () => {
     expect(custom(null, { seriesIndex: 0, pointIndex: 0, seriesLabel: 'x', label: 'y' })).toBe(
       'not reported',
     );
+  });
+});
+
+describe('buildChartKitTable with hidden series and categories', () => {
+  const data: ChartKitData = {
+    labels: ['Q1', 'Q2'],
+    series: [
+      { label: 'Revenue', data: [100, 200] },
+      { label: 'Costs', data: [40, 90] },
+      { label: 'Margin', data: [60, 110] },
+    ],
+  };
+
+  function hiddenTable(series: number[] = [], categories: number[] = []) {
+    return buildChartKitTable({
+      data,
+      caption: 'Chart',
+      categoryHeader: 'Quarter',
+      format,
+      hidden: { series: new Set(series), categories: new Set(categories) },
+    });
+  }
+
+  it('drops the column of a series hidden from the legend', () => {
+    // A text equivalent that showed more than the picture would not be one.
+    const result = hiddenTable([1]);
+    expect(result.seriesHeaders).toEqual(['Revenue', 'Margin']);
+    expect(result.rows[0].cells.map((cell) => cell.value)).toEqual([100, 60]);
+  });
+
+  it('keeps each column pointing at the series it came from', () => {
+    // Without this, a click on the second visible column would report series
+    // 1 — the hidden one — rather than series 2.
+    const result = hiddenTable([1]);
+    expect(result.seriesIndices).toEqual([0, 2]);
+    expect(result.rows[0].cells.map((cell) => cell.seriesIndex)).toEqual([0, 2]);
+  });
+
+  it('drops the row of a category hidden from a pie legend, keeping its index', () => {
+    const result = hiddenTable([], [0]);
+    expect(result.rows).toHaveLength(1);
+    expect(result.rows[0].label).toBe('Q2');
+    expect(result.rows[0].index).toBe(1);
+  });
+
+  it('shows everything when nothing is hidden', () => {
+    expect(hiddenTable().seriesHeaders).toEqual(['Revenue', 'Costs', 'Margin']);
+    expect(hiddenTable().rows).toHaveLength(2);
+  });
+});
+
+describe('shares', () => {
+  const traffic: ChartKitData = {
+    labels: ['Organic', 'Direct', 'Paid'],
+    series: [{ label: 'Sessions', data: [50, 30, 20] }],
+  };
+
+  it('appends each value share of its series total', () => {
+    const result = buildChartKitTable({
+      data: traffic,
+      caption: 'Traffic',
+      categoryHeader: 'Source',
+      format,
+      showShare: true,
+      locale: 'en-US',
+    });
+    expect(result.rows.map((row) => row.cells[0].text)).toEqual([
+      '50 (50%)',
+      '30 (30%)',
+      '20 (20%)',
+    ]);
+    expect(result.rows[0].cells[0].share).toBeCloseTo(0.5, 5);
+  });
+
+  it('leaves a missing value alone rather than calling it 0%', () => {
+    const result = buildChartKitTable({
+      data: { labels: ['A', 'B'], series: [{ label: 'S', data: [10, null] }] },
+      caption: 'Chart',
+      categoryHeader: 'Category',
+      format,
+      showShare: true,
+    });
+    expect(result.rows[1].cells[0].text).toBe('No data');
+  });
+
+  it('sums absolute values, so a mixed-sign series has no negative shares', () => {
+    expect(
+      chartKitSeriesTotal({ labels: ['A', 'B'], series: [{ label: 'S', data: [10, -10] }] }, 0),
+    ).toBe(20);
+  });
+
+  it('does not divide by a zero total', () => {
+    const result = buildChartKitTable({
+      data: { labels: ['A'], series: [{ label: 'S', data: [0] }] },
+      caption: 'Chart',
+      categoryHeader: 'Category',
+      format,
+      showShare: true,
+    });
+    expect(result.rows[0].cells[0].text).toBe('0');
+  });
+});
+
+describe('chartKitTableToCsv', () => {
+  it('writes raw numbers, not formatted text', () => {
+    // "$1,234,567" is not a number to a spreadsheet.
+    const csv = chartKitTableToCsv(
+      buildChartKitTable({
+        data: { labels: ['Q1'], series: [{ label: 'Revenue', data: [1234567] }] },
+        caption: 'Chart',
+        categoryHeader: 'Quarter',
+        format: () => '$1,234,567',
+      }),
+    );
+    expect(csv).toBe('Quarter,Revenue\r\nQ1,1234567');
+  });
+
+  it('writes an empty field for a missing value', () => {
+    const csv = chartKitTableToCsv(
+      buildChartKitTable({
+        data: { labels: ['Q1'], series: [{ label: 'Revenue', data: [null] }] },
+        caption: 'Chart',
+        categoryHeader: 'Quarter',
+        format,
+      }),
+    );
+    expect(csv).toBe('Quarter,Revenue\r\nQ1,');
+  });
+
+  it('quotes and escapes fields that would otherwise break the row', () => {
+    const csv = chartKitTableToCsv(
+      buildChartKitTable({
+        data: { labels: ['A, "B"'], series: [{ label: 'Rev\nenue', data: [1] }] },
+        caption: 'Chart',
+        categoryHeader: 'Quarter',
+        format,
+      }),
+    );
+    expect(csv).toContain('"A, ""B"""');
+    expect(csv).toContain('"Rev\nenue"');
   });
 });

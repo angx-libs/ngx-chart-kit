@@ -1,7 +1,10 @@
 /*
  * Demo theme. Everything the charts read is a CSS custom property declared
- * here — flipping `data-theme` on <html> is the whole of the dark-mode switch,
- * and the charts follow without a single input being rebound.
+ * here — flipping `data-bs-theme` on <html> is the whole of the dark-mode
+ * switch, and the charts follow without a single input being rebound.
+ *
+ * Bootstrap's attribute on purpose: it is in the library's default watch
+ * list, so this needs no configuration and no refreshTheme() call.
  */
 
 :root {
@@ -21,7 +24,7 @@
   --chart-kit-surface: var(--surface);
 }
 
-:root[data-theme='dark'] {
+:root[data-bs-theme='dark'] {
   color-scheme: dark;
 
   --page: #0f1115;

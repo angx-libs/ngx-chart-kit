@@ -1,6 +1,6 @@
 {
   "name": "@angx/ngx-chart-kit",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Accessible, signal-based chart.js components for Angular: every chart ships a screen-reader data table, loads chart.js lazily and takes its colours from CSS custom properties.",
   "license": "MIT",
   "author": {

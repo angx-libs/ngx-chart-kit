@@ -167,3 +167,143 @@ describe('NgxChartKitComponent in a browser', () => {
     expect(wrapper.style.height).toBe('320px');
   });
 });
+
+describe('NgxChartKitComponent states and extras', () => {
+  beforeEach(() => TestBed.resetTestingModule());
+
+  it('shows the empty state when every value is missing', () => {
+    const fixture = render('browser');
+    fixture.componentRef.setInput('data', {
+      labels: ['A', 'B'],
+      series: [{ label: 'S', data: [null, undefined] }],
+    } satisfies ChartKitData);
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    expect(textOf(host.querySelector('.chart-kit__state'))).toBe('No data to display');
+    // The table is still there: a reader should see the empty row headers.
+    expect(host.querySelectorAll('tbody tr')).toHaveLength(2);
+  });
+
+  it('shows the empty state for no series at all', () => {
+    const fixture = render('browser');
+    fixture.componentRef.setInput('data', { labels: [], series: [] } satisfies ChartKitData);
+    fixture.detectChanges();
+    expect(
+      textOf((fixture.nativeElement as HTMLElement).querySelector('.chart-kit__state')),
+    ).toBe('No data to display');
+  });
+
+  it('shows the loading state, announced politely', () => {
+    const fixture = render('browser');
+    fixture.componentRef.setInput('loading', true);
+    fixture.detectChanges();
+
+    const state = (fixture.nativeElement as HTMLElement).querySelector('.chart-kit__state');
+    expect(state?.getAttribute('role')).toBe('status');
+    expect(textOf(state)).toBe('Loading chart…');
+  });
+
+  it('renders table values as buttons when selectable', () => {
+    const fixture = render('browser');
+    fixture.componentRef.setInput('selectable', true);
+    fixture.componentRef.setInput('dataTable', 'visible');
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const buttons = host.querySelectorAll('tbody button');
+    // A real button, so Enter and Space work without reimplementing them.
+    expect(buttons).toHaveLength(6);
+    expect(buttons[0].getAttribute('type')).toBe('button');
+  });
+
+  it('reports the right point when a table value is activated', () => {
+    const fixture = render('browser');
+    const selected: unknown[] = [];
+    fixture.componentInstance.pointSelect.subscribe((point) => selected.push(point));
+    fixture.componentRef.setInput('selectable', true);
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    // Row 2 ("Q2"), second column ("Costs") — value 90.
+    const buttons = [...host.querySelectorAll('tbody button')] as HTMLButtonElement[];
+    buttons[3].click();
+
+    expect(selected).toEqual([
+      {
+        seriesIndex: 1,
+        pointIndex: 1,
+        seriesLabel: 'Costs',
+        seriesKey: undefined,
+        label: 'Q2',
+        value: 90,
+      },
+    ]);
+  });
+
+  it('accepts a CSS length for the height', () => {
+    const fixture = render('browser');
+    fixture.componentRef.setInput('height', '60vh');
+    fixture.detectChanges();
+
+    const wrapper = (fixture.nativeElement as HTMLElement).querySelector(
+      '.chart-kit__canvas',
+    ) as HTMLElement;
+    expect(wrapper.style.height).toBe('60vh');
+  });
+
+  it('drops the fixed height when an aspect ratio governs', () => {
+    const fixture = render('browser');
+    fixture.componentRef.setInput('aspectRatio', '16 / 9');
+    fixture.detectChanges();
+
+    const wrapper = (fixture.nativeElement as HTMLElement).querySelector(
+      '.chart-kit__canvas',
+    ) as HTMLElement;
+    expect(wrapper.style.height).toBe('');
+    expect(wrapper.style.aspectRatio).toBe('16 / 9');
+  });
+
+  it('exports CSV with raw numbers, on the server too', () => {
+    // Built from the table model rather than the canvas, so it does not need
+    // a chart to have been drawn.
+    const fixture = render('server');
+    expect(fixture.componentInstance.toCsv()).toBe(
+      'Quarter,Revenue,Costs\r\nQ1,100,40\r\nQ2,200,90\r\nQ3,,120',
+    );
+  });
+
+  it('returns no image before a chart has been drawn', () => {
+    expect(render('server').componentInstance.toImage()).toBeNull();
+  });
+
+  it('appends shares to the table when asked', () => {
+    const fixture = render('browser');
+    fixture.componentRef.setInput('data', {
+      labels: ['A', 'B'],
+      series: [{ label: 'S', data: [75, 25] }],
+    } satisfies ChartKitData);
+    fixture.componentRef.setInput('showShare', true);
+    fixture.componentRef.setInput('locale', 'en-US');
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    expect(rowText(host.querySelectorAll('tbody tr')[0])).toEqual(['A', '75 (75%)']);
+  });
+
+  it('reformats when the locale signal changes mid-visit', () => {
+    const fixture = render('browser');
+    fixture.componentRef.setInput('locale', 'de-DE');
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    expect(rowText(host.querySelectorAll('tbody tr')[1])).toEqual(['Q2', '200', '90']);
+
+    fixture.componentRef.setInput('data', {
+      labels: ['Q1'],
+      series: [{ label: 'Revenue', data: [1234.5] }],
+    } satisfies ChartKitData);
+    fixture.detectChanges();
+    expect(rowText(host.querySelectorAll('tbody tr')[0])).toEqual(['Q1', '1.234,5']);
+  });
+});

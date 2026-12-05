@@ -4,7 +4,12 @@ import {
   buildChartKitDatasets,
   buildChartKitOptions,
   chartJsTypeFor,
+  chartKitFormsUsed,
+  chartKitInstanceKey,
+  effectiveSeriesType,
+  isStacking,
   toChartConfiguration,
+  usesRightAxis,
   type ChartKitRenderInput,
   type ChartKitUpdatable,
 } from './chart-kit-config';
@@ -32,6 +37,7 @@ function input(type: ChartKitType, overrides: Partial<ChartKitRenderInput> = {})
     caption: 'Revenue and costs',
     stacked: false,
     legend: true,
+    legendPosition: 'bottom',
     tooltips: true,
     animate: true,
     beginAtZero: true,
@@ -126,12 +132,18 @@ describe('buildChartKitOptions', () => {
 
   it('draws grid lines across the value axis only', () => {
     const vertical = buildChartKitOptions(input('bar')).scales!;
-    expect((vertical['y'] as { grid: { display: boolean } }).grid.display).toBe(true);
-    expect((vertical['x'] as { grid: { display: boolean } }).grid.display).toBe(false);
+    expect((vertical['left'] as { grid: { color: string } }).grid.color).toBeTruthy();
+    expect((vertical['category'] as { grid: { display: boolean } }).grid.display).toBe(false);
+  });
 
+  it('puts the value axis along the bottom for a horizontal bar chart', () => {
     const horizontal = buildChartKitOptions(input('hbar')).scales!;
-    expect((horizontal['x'] as { grid: { display: boolean } }).grid.display).toBe(true);
-    expect((horizontal['y'] as { grid: { display: boolean } }).grid.display).toBe(false);
+    expect(horizontal['left']).toMatchObject({ axis: 'x', position: 'bottom' });
+    expect(horizontal['category']).toMatchObject({ axis: 'y', position: 'left' });
+
+    const vertical = buildChartKitOptions(input('bar')).scales!;
+    expect(vertical['left']).toMatchObject({ axis: 'y', position: 'left' });
+    expect(vertical['category']).toMatchObject({ axis: 'x', position: 'bottom' });
   });
 
   it('gives a radial chart no cartesian scales', () => {
@@ -161,7 +173,7 @@ describe('buildChartKitOptions', () => {
     });
     const options = buildChartKitOptions(input('bar', { theme: custom }));
     const legend = options.plugins['legend'] as { labels: { color: string } };
-    const yAxis = options.scales!['y'] as { grid: { color: string } };
+    const yAxis = options.scales!['left'] as { grid: { color: string } };
     expect(legend.labels.color).toBe('#abcdef');
     expect(yAxis.grid.color).toBe('#fedcba');
   });
@@ -194,6 +206,7 @@ describe('buildChartKitOptions', () => {
       seriesIndex: 1,
       pointIndex: 2,
       seriesLabel: 'Costs',
+      seriesKey: undefined,
       label: 'Q3',
       value: 120,
     });
@@ -270,7 +283,7 @@ describe('applyChartKitData', () => {
     applyChartKitData(chart, input('bar', { theme: dark }));
 
     const scales = (chart.options as { scales: Record<string, { grid: { color: string } }> }).scales;
-    expect(scales['y'].grid.color).toBe('#223344');
+    expect(scales['left'].grid.color).toBe('#223344');
   });
 
   it('animates the transition between values, and skips it when told to', () => {
@@ -281,5 +294,359 @@ describe('applyChartKitData', () => {
 
     applyChartKitData(chart, input('bar', { animate: false }));
     expect(updates[1]).toBe('none');
+  });
+});
+
+describe('mixed charts', () => {
+  const mixed: ChartKitData = {
+    labels: ['Q1', 'Q2'],
+    series: [
+      { label: 'Revenue', data: [100, 200] },
+      { label: 'Margin %', type: 'line', data: [12, 14] },
+    ],
+  };
+
+  it('sets a chart.js type only on the series that overrides it', () => {
+    const datasets = buildChartKitDatasets(input('bar', { data: mixed }));
+    expect(datasets[0].type).toBeUndefined();
+    expect(datasets[1].type).toBe('line');
+  });
+
+  it('draws the line after the bars', () => {
+    // chart.js draws higher `order` first, so the bars need the larger value
+    // or the line disappears behind them.
+    const datasets = buildChartKitDatasets(input('bar', { data: mixed }));
+    expect(datasets[0].order).toBe(1);
+    expect(datasets[1].order).toBe(0);
+  });
+
+  it('gives the line line-styling, not bar-styling', () => {
+    const [, line] = buildChartKitDatasets(input('bar', { data: mixed }));
+    expect(line.tension).toBe(0.32);
+    expect(line.borderRadius).toBeUndefined();
+  });
+
+  it('reports every controller the chart needs registered', () => {
+    expect(chartKitFormsUsed('bar', mixed).sort()).toEqual(['bar', 'line']);
+    expect(chartKitFormsUsed('bar', twoSeries)).toEqual(['bar']);
+  });
+
+  it('keeps a per-series bar horizontal on a horizontal chart', () => {
+    // The chart's index axis governs orientation, not the series.
+    const data: ChartKitData = {
+      labels: ['A'],
+      series: [
+        { label: 'Line', type: 'line', data: [1] },
+        { label: 'Bar', type: 'bar', data: [2] },
+      ],
+    };
+    expect(effectiveSeriesType('hbar', data.series[1])).toBe('hbar');
+    expect(effectiveSeriesType('hbar', data.series[0])).toBe('line');
+  });
+
+  it('ignores a series type on a chart that has no index axis', () => {
+    expect(effectiveSeriesType('pie', { label: 'x', type: 'line', data: [] })).toBe('pie');
+  });
+});
+
+describe('a second value axis', () => {
+  const twoAxes: ChartKitData = {
+    labels: ['Q1', 'Q2'],
+    series: [
+      { label: 'Revenue', data: [100, 200] },
+      { label: 'Orders', axis: 'right', data: [8, 9] },
+    ],
+  };
+
+  it('is built only when a series asks for it', () => {
+    expect(usesRightAxis(twoSeries)).toBe(false);
+    expect(buildChartKitOptions(input('bar')).scales!['right']).toBeUndefined();
+    expect(buildChartKitOptions(input('bar', { data: twoAxes })).scales!['right']).toBeDefined();
+  });
+
+  it('points each dataset at the axis its series named', () => {
+    const datasets = buildChartKitDatasets(input('bar', { data: twoAxes }));
+    expect(datasets[0].yAxisID).toBe('left');
+    expect(datasets[1].yAxisID).toBe('right');
+    expect(datasets[0].xAxisID).toBe('category');
+  });
+
+  it('swaps the axes for a horizontal chart without the datasets knowing', () => {
+    const datasets = buildChartKitDatasets(input('hbar', { data: twoAxes }));
+    expect(datasets[1].xAxisID).toBe('right');
+    expect(datasets[1].yAxisID).toBe('category');
+
+    const scales = buildChartKitOptions(input('hbar', { data: twoAxes })).scales!;
+    expect(scales['right']).toMatchObject({ axis: 'x', position: 'top' });
+  });
+
+  it('draws grid lines for the left axis only, so the two do not overlay', () => {
+    const scales = buildChartKitOptions(input('bar', { data: twoAxes })).scales!;
+    expect((scales['left'] as { grid: { drawOnChartArea: boolean } }).grid.drawOnChartArea).toBe(
+      true,
+    );
+    expect((scales['right'] as { grid: { drawOnChartArea: boolean } }).grid.drawOnChartArea).toBe(
+      false,
+    );
+  });
+
+  it('forces a rebuild when the second axis appears or goes', () => {
+    // Removing a scale from `options` leaves the old one on the instance, so
+    // this cannot be an update in place.
+    expect(chartKitInstanceKey(input('bar'))).not.toBe(
+      chartKitInstanceKey(input('bar', { data: twoAxes })),
+    );
+  });
+});
+
+describe('axis and category formatting', () => {
+  it('formats value-axis ticks with axisFormat, told which axis it is', () => {
+    const seen: string[] = [];
+    const options = buildChartKitOptions(
+      input('bar', {
+        data: {
+          labels: ['Q1'],
+          series: [
+            { label: 'Revenue', data: [1] },
+            { label: 'Orders', axis: 'right', data: [2] },
+          ],
+        },
+        axisFormat: (value, axis) => {
+          seen.push(axis);
+          return `${axis}:${value}`;
+        },
+      }),
+    );
+
+    const left = options.scales!['left'] as { ticks: { callback: (v: unknown) => string } };
+    const right = options.scales!['right'] as { ticks: { callback: (v: unknown) => string } };
+    expect(left.ticks.callback(1000)).toBe('left:1000');
+    expect(right.ticks.callback(8)).toBe('right:8');
+    expect(seen).toEqual(['left', 'right']);
+  });
+
+  it('leaves ticks alone when no axisFormat is given', () => {
+    const left = buildChartKitOptions(input('bar')).scales!['left'] as {
+      ticks: { callback?: unknown };
+    };
+    expect(left.ticks.callback).toBeUndefined();
+  });
+
+  it('formats category ticks from the label, not from the tick index', () => {
+    const options = buildChartKitOptions(
+      input('bar', { categoryFormat: (label, index) => `${index}:${label.toUpperCase()}` }),
+    );
+    const category = options.scales!['category'] as {
+      ticks: { callback: (v: unknown, i: number) => string };
+    };
+    expect(category.ticks.callback(0, 2)).toBe('2:Q3');
+  });
+});
+
+describe('stacking', () => {
+  it('stacks when the flag is set', () => {
+    const scales = buildChartKitOptions(input('bar', { stacked: true })).scales!;
+    expect((scales['left'] as { stacked: boolean }).stacked).toBe(true);
+    expect((scales['category'] as { stacked: boolean }).stacked).toBe(true);
+  });
+
+  it('stacks when any series names a stack group, without the flag', () => {
+    const grouped: ChartKitData = {
+      labels: ['Q1'],
+      series: [
+        { label: 'A', stack: 'cost', data: [1] },
+        { label: 'B', stack: 'cost', data: [2] },
+        { label: 'Total', data: [3] },
+      ],
+    };
+    expect(isStacking(input('bar', { data: grouped }))).toBe(true);
+
+    const datasets = buildChartKitDatasets(input('bar', { data: grouped }));
+    expect(datasets.map((dataset) => dataset.stack)).toEqual(['cost', 'cost', undefined]);
+  });
+
+  it('does not stack by default', () => {
+    expect(isStacking(input('bar'))).toBe(false);
+  });
+});
+
+describe('series styling', () => {
+  it('applies chart-level style to every series', () => {
+    const [line] = buildChartKitDatasets(
+      input('line', { seriesStyle: { tension: 0, pointRadius: 0, lineWidth: 4 } }),
+    );
+    expect(line).toMatchObject({ tension: 0, pointRadius: 0, borderWidth: 4 });
+  });
+
+  it('lets a series override the chart-level style', () => {
+    const data: ChartKitData = {
+      labels: ['A'],
+      series: [
+        { label: 'Plain', data: [1] },
+        { label: 'Thick', style: { lineWidth: 6 }, data: [2] },
+      ],
+    };
+    const datasets = buildChartKitDatasets(
+      input('line', { data, seriesStyle: { lineWidth: 1 } }),
+    );
+    expect(datasets[0].borderWidth).toBe(1);
+    expect(datasets[1].borderWidth).toBe(6);
+  });
+
+  it('uses fillOpacity for an area fill', () => {
+    const [area] = buildChartKitDatasets(input('area', { seriesStyle: { fillOpacity: 0.5 } }));
+    expect(area.backgroundColor).toBe('rgba(0, 114, 178, 0.5)');
+  });
+});
+
+describe('series colour resolution', () => {
+  const themeWith = (properties: Record<string, string>) =>
+    readChartKitTheme({ getPropertyValue: (name) => properties[name] ?? '' });
+
+  it('reads a colour from the property a series names, so it follows the theme', () => {
+    const custom = themeWith({ '--brand-checkout': '#ff0000' });
+    const [dataset] = buildChartKitDatasets(
+      input('bar', {
+        theme: custom,
+        data: { labels: ['A'], series: [{ label: 'S', colorVar: '--brand-checkout', data: [1] }] },
+      }),
+    );
+    expect(dataset.backgroundColor).toBe('#ff0000');
+  });
+
+  it('reads --chart-kit-series-<key> for a keyed series', () => {
+    const custom = themeWith({ '--chart-kit-series-checkout': '#00ff00' });
+    const [dataset] = buildChartKitDatasets(
+      input('bar', {
+        theme: custom,
+        data: { labels: ['A'], series: [{ label: 'S', key: 'checkout', data: [1] }] },
+      }),
+    );
+    expect(dataset.backgroundColor).toBe('#00ff00');
+  });
+
+  it('falls back to the palette when the named property is not set', () => {
+    const [dataset] = buildChartKitDatasets(
+      input('bar', {
+        data: { labels: ['A'], series: [{ label: 'S', key: 'missing', data: [1] }] },
+      }),
+    );
+    expect(dataset.backgroundColor).toBe(CHART_KIT_PALETTE[0]);
+  });
+
+  it('puts a fixed colour ahead of both', () => {
+    const custom = themeWith({ '--chart-kit-series-k': '#00ff00' });
+    const [dataset] = buildChartKitDatasets(
+      input('bar', {
+        theme: custom,
+        data: { labels: ['A'], series: [{ label: 'S', key: 'k', color: '#0000ff', data: [1] }] },
+      }),
+    );
+    expect(dataset.backgroundColor).toBe('#0000ff');
+  });
+});
+
+describe('doughnut and share options', () => {
+  it('uses the default cutout, and the one it is given', () => {
+    expect(buildChartKitOptions(input('doughnut')).cutout).toBe('62%');
+    expect(buildChartKitOptions(input('doughnut', { cutout: '80%' })).cutout).toBe('80%');
+  });
+
+  it('leaves a pie solid unless a cutout is asked for', () => {
+    expect(buildChartKitOptions(input('pie')).cutout).toBeUndefined();
+    expect(buildChartKitOptions(input('pie', { cutout: 40 })).cutout).toBe(40);
+  });
+
+  it('appends the share to a tooltip when shares are on', () => {
+    const options = buildChartKitOptions(
+      input('pie', {
+        showShare: true,
+        locale: 'en-US',
+        data: { labels: ['A', 'B'], series: [{ label: 'S', data: [75, 25] }] },
+      }),
+    );
+    const tooltip = options.plugins['tooltip'] as {
+      callbacks: { label: (item: unknown) => string };
+    };
+    expect(tooltip.callbacks.label({ datasetIndex: 0, dataIndex: 0, raw: 75 })).toBe('75 (75%)');
+  });
+});
+
+describe('legend', () => {
+  it('sits where it is told to', () => {
+    const options = buildChartKitOptions(input('bar', { legendPosition: 'right' }));
+    expect((options.plugins['legend'] as { position: string }).position).toBe('right');
+  });
+
+  it('reports a series toggle so the table can drop the same column', () => {
+    const toggles: [string, number][] = [];
+    const options = buildChartKitOptions(
+      input('bar', { onLegendToggle: (kind, index) => toggles.push([kind, index]) }),
+    );
+    const legend = options.plugins['legend'] as {
+      onClick: (e: unknown, item: unknown, api: unknown) => void;
+    };
+
+    legend.onClick(null, { datasetIndex: 1 }, { constructor: {} });
+    expect(toggles).toEqual([['series', 1]]);
+  });
+
+  it('reports a radial toggle as a category, because its legend names slices', () => {
+    const toggles: [string, number][] = [];
+    const options = buildChartKitOptions(
+      input('pie', { onLegendToggle: (kind, index) => toggles.push([kind, index]) }),
+    );
+    const legend = options.plugins['legend'] as {
+      onClick: (e: unknown, item: unknown, api: unknown) => void;
+    };
+
+    legend.onClick(null, { index: 2 }, { constructor: {} });
+    expect(toggles).toEqual([['category', 2]]);
+  });
+
+  it('still runs chart.js own toggle before reporting', () => {
+    const calls: string[] = [];
+    const options = buildChartKitOptions(
+      input('bar', { onLegendToggle: () => calls.push('reported') }),
+    );
+    const legend = options.plugins['legend'] as {
+      onClick: (e: unknown, item: unknown, api: unknown) => void;
+    };
+
+    legend.onClick(null, { datasetIndex: 0 }, {
+      constructor: { defaults: { onClick: () => calls.push('chartjs') } },
+    });
+    expect(calls).toEqual(['chartjs', 'reported']);
+  });
+
+  it('carries hidden state onto the dataset, so a rebuild restores it', () => {
+    const datasets = buildChartKitDatasets(
+      input('bar', { hidden: { series: new Set([1]), categories: new Set<number>() } }),
+    );
+    expect(datasets[0].hidden).toBe(false);
+    expect(datasets[1].hidden).toBe(true);
+  });
+});
+
+describe('mixed chart draw order', () => {
+  it('orders every dataset, whichever way round the series are declared', () => {
+    // With the line declared first and no explicit order, both datasets tie
+    // on chart.js's default and the tie is broken by position — which would
+    // draw the bars over the line.
+    const lineFirst: ChartKitData = {
+      labels: ['Q1'],
+      series: [
+        { label: 'Margin %', type: 'line', data: [12] },
+        { label: 'Revenue', data: [100] },
+      ],
+    };
+    const datasets = buildChartKitDatasets(input('bar', { data: lineFirst }));
+    expect(datasets[0].order).toBe(0);
+    expect(datasets[1].order).toBe(1);
+  });
+
+  it('leaves order unset on a chart that is not mixed', () => {
+    const datasets = buildChartKitDatasets(input('bar'));
+    expect(datasets.every((dataset) => dataset.order === undefined)).toBe(true);
   });
 });

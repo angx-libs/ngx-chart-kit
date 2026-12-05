@@ -1,6 +1,6 @@
 import { CHART_KIT_CSS_PROPERTIES, CHART_KIT_PALETTE } from './chart-kit-palette';
 import { relativeLuminance, splitCssList, withAlpha } from './chart-kit-color';
-import type { ChartKitTheme } from './chart-kit.types';
+import type { ChartKitSeries, ChartKitTheme } from './chart-kit.types';
 
 /**
  * The slice of `CSSStyleDeclaration` the theme reader uses. Narrowing it to
@@ -11,7 +11,7 @@ export interface ChartKitStyleSource {
   getPropertyValue(property: string): string;
 }
 
-/** Highest `--chart-kit-series-N` the reader looks for. */
+/** Highest numbered `--chart-kit-series-N` the reader looks for. */
 const MAX_SERIES_SLOTS = 24;
 
 /** Used when the host has no colour of its own to inherit — a bare `<body>`. */
@@ -120,6 +120,7 @@ export function readChartKitTheme(
     tooltipBackground,
     tooltipText,
     font: read(style, CHART_KIT_CSS_PROPERTIES.font) ?? read(style, 'font-family') ?? FALLBACK_FONT,
+    property: (name) => read(style, name),
   };
 }
 
@@ -130,4 +131,43 @@ export function paletteColor(theme: ChartKitTheme, index: number): string {
     return CHART_KIT_PALETTE[index % CHART_KIT_PALETTE.length];
   }
   return palette[index % palette.length];
+}
+
+/**
+ * The colour a series is drawn in, in precedence order:
+ *
+ * 1. `color` — a fixed colour, which cannot follow a theme change.
+ * 2. `colorVar` — a custom property named by the series.
+ * 3. `--chart-kit-series-<key>` — the convention that lets one service keep
+ *    one identity colour across several charts.
+ * 4. The palette slot for its position.
+ *
+ * Two through four are re-read on every draw, so all three follow a theme
+ * change. Only the first does not, which is why the first is documented as
+ * the route of last resort.
+ */
+export function seriesColor(
+  theme: ChartKitTheme,
+  series: Pick<ChartKitSeries, 'color' | 'colorVar' | 'key'>,
+  index: number,
+): string {
+  if (series.color) {
+    return series.color;
+  }
+
+  if (series.colorVar) {
+    const named = theme.property(series.colorVar);
+    if (named) {
+      return named;
+    }
+  }
+
+  if (series.key) {
+    const keyed = theme.property(`${CHART_KIT_CSS_PROPERTIES.seriesPrefix}${series.key}`);
+    if (keyed) {
+      return keyed;
+    }
+  }
+
+  return paletteColor(theme, index);
 }

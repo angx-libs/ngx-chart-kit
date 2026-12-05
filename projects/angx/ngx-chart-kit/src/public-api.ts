@@ -10,15 +10,22 @@
 export { NgxChartKitComponent } from './lib/ngx-chart-kit.component';
 
 export type {
+  ChartKitAxis,
+  ChartKitAxisFormat,
+  ChartKitCategoryFormat,
   ChartKitData,
+  ChartKitHidden,
+  ChartKitLegendPosition,
+  ChartKitPoint,
   ChartKitSeries,
-  ChartKitType,
-  ChartKitTableMode,
+  ChartKitSeriesStyle,
+  ChartKitSeriesType,
   ChartKitTableCell,
+  ChartKitTableMode,
   ChartKitTableModel,
   ChartKitTableRow,
   ChartKitTheme,
-  ChartKitPoint,
+  ChartKitType,
   ChartKitValueContext,
   ChartKitValueFormat,
 } from './lib/chart-kit.types';
@@ -26,12 +33,28 @@ export type {
 export { CHART_KIT_PALETTE, CHART_KIT_CSS_PROPERTIES } from './lib/chart-kit-palette';
 
 export {
+  CHART_KIT_THEME_ATTRIBUTES,
+  CHART_KIT_WATCH_STYLESHEETS,
+  DEFAULT_CHART_KIT_THEME_ATTRIBUTES,
+  provideChartKitThemeAttributes,
+} from './lib/chart-kit-tokens';
+
+export {
+  CHART_KIT_NOTHING_HIDDEN,
   buildChartKitTable,
   chartKitLabels,
   chartKitRowCount,
+  chartKitSeriesTotal,
+  chartKitTableToCsv,
   createDefaultValueFormat,
+  formatShare,
   toChartValue,
   type ChartKitTableInput,
 } from './lib/chart-kit-table';
 
-export { readChartKitTheme, paletteColor, type ChartKitStyleSource } from './lib/chart-kit-theme';
+export {
+  paletteColor,
+  readChartKitTheme,
+  seriesColor,
+  type ChartKitStyleSource,
+} from './lib/chart-kit-theme';

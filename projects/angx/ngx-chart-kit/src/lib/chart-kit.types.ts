@@ -1,10 +1,11 @@
 /**
  * Public data and configuration types for `@angx/ngx-chart-kit`.
  *
- * These are deliberately small. The library's contract is "labels down the
- * side, named series across the top" — the same shape a data table has, which
- * is what makes the accessible table equivalent a mechanical transformation of
- * the chart's own data rather than something a consumer has to maintain twice.
+ * The contract is "labels down the side, named series across the top" — the
+ * same shape a data table has, which is what makes the accessible table
+ * equivalent a mechanical transformation of the chart's own data rather than
+ * something a consumer has to maintain twice. Everything else is an option on
+ * a series, so adding a second axis or a stack group never changes that shape.
  */
 
 /**
@@ -17,6 +18,43 @@
  * library.
  */
 export type ChartKitType = 'bar' | 'hbar' | 'line' | 'area' | 'pie' | 'doughnut' | 'radar';
+
+/**
+ * Forms a single series can be drawn as, overriding the chart's own type.
+ *
+ * This is what makes a mixed chart possible — a line drawn over bars is one
+ * chart with one category axis, one legend and one table, not two charts
+ * stacked on top of each other.
+ */
+export type ChartKitSeriesType = 'bar' | 'line' | 'area';
+
+/**
+ * Which value axis a series is measured against.
+ *
+ * `'right'` adds a second value axis, for the common case of a money series
+ * and a count series sharing one category axis. On a horizontal bar chart the
+ * two run along the bottom and the top instead.
+ */
+export type ChartKitAxis = 'left' | 'right';
+
+/** Per-series drawing options for lines and areas. */
+export interface ChartKitSeriesStyle {
+  /**
+   * Curve tension, `0` for straight segments between points. Default `0.32`.
+   * Set `0` for data where a curve would imply values that were never
+   * measured.
+   */
+  readonly tension?: number;
+
+  /** Opacity of an area fill, in `[0, 1]`. Default `0.22`. */
+  readonly fillOpacity?: number;
+
+  /** Radius of each point marker. Default `3`; `0` hides them. */
+  readonly pointRadius?: number;
+
+  /** Line thickness. Default `2`. */
+  readonly lineWidth?: number;
+}
 
 /** One named run of values, aligned with {@link ChartKitData.labels}. */
 export interface ChartKitSeries {
@@ -34,9 +72,50 @@ export interface ChartKitSeries {
   readonly data: readonly (number | null | undefined)[];
 
   /**
-   * Overrides this series' colour, bypassing the palette. Any CSS colour the
-   * browser can parse. Prefer the `--chart-kit-*` custom properties — a colour
-   * set here cannot follow a theme change.
+   * Stable identity for this series, independent of its label.
+   *
+   * Two things use it. It is reported on {@link ChartKitPoint}, so a click
+   * handler can switch on something that does not change when the label is
+   * translated. And it is looked up as the custom property
+   * `--chart-kit-series-<key>`, which is how one service keeps one identity
+   * colour across several charts *and* still follows a theme change —
+   * something {@link ChartKitSeries.color} cannot do.
+   */
+  readonly key?: string;
+
+  /**
+   * Draws this series as something other than the chart's own type, for a
+   * mixed chart. Only meaningful on `bar`, `hbar`, `line` and `area` charts.
+   */
+  readonly type?: ChartKitSeriesType;
+
+  /** Which value axis this series is measured against. Default `'left'`. */
+  readonly axis?: ChartKitAxis;
+
+  /**
+   * Names the stack this series belongs to. Series sharing a name stack
+   * together; a series with no name, or with one of its own, stands apart.
+   * Any series naming a stack turns stacking on for the chart.
+   */
+  readonly stack?: string;
+
+  /** Line and area drawing options, overriding the chart's defaults. */
+  readonly style?: ChartKitSeriesStyle;
+
+  /**
+   * The name of a CSS custom property to read this series' colour from, such
+   * as `'--brand-checkout'`. Read from the host at draw time, so it follows a
+   * theme change. Takes precedence over {@link ChartKitSeries.key}.
+   */
+  readonly colorVar?: string;
+
+  /**
+   * A fixed colour for this series, bypassing the palette entirely. Any CSS
+   * colour the browser can parse.
+   *
+   * This is the one colour route that **cannot** follow a theme change,
+   * because nothing re-reads it. Prefer `colorVar` or `key` unless the colour
+   * genuinely comes from data rather than from design.
    */
   readonly color?: string;
 }
@@ -58,6 +137,8 @@ export interface ChartKitValueContext {
   readonly pointIndex: number;
   /** The series' name. */
   readonly seriesLabel: string;
+  /** The series' {@link ChartKitSeries.key}, if it has one. */
+  readonly seriesKey?: string;
   /** The category's name. */
   readonly label: string;
 }
@@ -73,8 +154,27 @@ export type ChartKitValueFormat = (
   context: ChartKitValueContext,
 ) => string;
 
+/**
+ * Formats a number for an axis tick.
+ *
+ * Separate from {@link ChartKitValueFormat} on purpose: an axis has room for
+ * `$1.2M` and none at all for `$1,234,567`, so the two nearly always want
+ * different notation. `axis` says which value axis is being labelled, so a
+ * chart with money on the left and a count on the right can format each.
+ */
+export type ChartKitAxisFormat = (value: number, axis: ChartKitAxis) => string;
+
+/**
+ * Formats a category label for an axis tick — shortening a date, say. The
+ * accessible table keeps the unformatted label, since it has room for it.
+ */
+export type ChartKitCategoryFormat = (label: string, index: number) => string;
+
 /** Where the table equivalent of the chart is rendered. */
 export type ChartKitTableMode = 'hidden' | 'visible';
+
+/** Where the legend sits relative to the plot. */
+export type ChartKitLegendPosition = 'top' | 'bottom' | 'left' | 'right';
 
 /** A single cell of the accessible table. */
 export interface ChartKitTableCell {
@@ -82,13 +182,23 @@ export interface ChartKitTableCell {
   readonly value: number | null;
   /** The formatted text actually rendered in the cell. */
   readonly text: string;
+  /**
+   * Index into {@link ChartKitData.series}. Carried because the table can be
+   * narrower than the data — hiding a series from the legend drops its
+   * column — so a cell's position is not its series' position.
+   */
+  readonly seriesIndex: number;
+  /** This value's share of its series' total, in `[0, 1]`, when shares are on. */
+  readonly share?: number;
 }
 
 /** A single row of the accessible table: one category, one cell per series. */
 export interface ChartKitTableRow {
   /** The category name, rendered as the row header. */
   readonly label: string;
-  /** One cell per series, in series order. */
+  /** Index into the chart's labels, for the same reason cells carry theirs. */
+  readonly index: number;
+  /** One cell per visible series, in series order. */
   readonly cells: readonly ChartKitTableCell[];
 }
 
@@ -102,10 +212,26 @@ export interface ChartKitTableModel {
   readonly caption: string;
   /** Header of the first column, naming what the row headers are. */
   readonly categoryHeader: string;
-  /** Column headers, one per series, in series order. */
+  /** Column headers, one per visible series, in series order. */
   readonly seriesHeaders: readonly string[];
-  /** One row per category. */
+  /** The index in {@link ChartKitData.series} each column came from. */
+  readonly seriesIndices: readonly number[];
+  /** One row per visible category. */
   readonly rows: readonly ChartKitTableRow[];
+}
+
+/**
+ * Series and categories a reader has hidden from the legend.
+ *
+ * The table is the chart's text equivalent, so hiding a series on the canvas
+ * hides its column, and hiding a pie slice hides its row. A text equivalent
+ * that showed more than the picture would not be equivalent.
+ */
+export interface ChartKitHidden {
+  /** Indices into {@link ChartKitData.series} whose columns are hidden. */
+  readonly series: ReadonlySet<number>;
+  /** Indices into the labels whose rows are hidden. */
+  readonly categories: ReadonlySet<number>;
 }
 
 /** Colours and fonts a chart draws with, resolved from CSS. */
@@ -126,6 +252,12 @@ export interface ChartKitTheme {
   readonly tooltipText: string;
   /** Font stack for every label the chart draws. */
   readonly font: string;
+  /**
+   * Resolves any custom property against the same style the rest of this
+   * theme was read from. This is what lets a series name its own colour
+   * property and still have it re-read on every draw.
+   */
+  readonly property: (name: string) => string | undefined;
 }
 
 /** A point a reader clicked or activated, reported by `pointSelect`. */

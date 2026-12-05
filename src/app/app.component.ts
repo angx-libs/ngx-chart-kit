@@ -5,10 +5,12 @@ import {
   computed,
   inject,
   signal,
+  viewChild,
 } from '@angular/core';
 import {
   CHART_KIT_PALETTE,
   NgxChartKitComponent,
+  type ChartKitAxisFormat,
   type ChartKitData,
   type ChartKitPoint,
   type ChartKitTableMode,
@@ -62,9 +64,9 @@ const DATA: Record<ChartKitType, ChartKitData> = {
   bar: {
     labels: WEEKS,
     series: [
-      { label: 'Free', data: [820, 905, 960, 1040, 1115, 1180] },
-      { label: 'Pro', data: [310, 348, 372, 401, 437, 468] },
-      { label: 'Enterprise', data: [62, 66, 71, 74, 80, 86] },
+      { label: 'Free', key: 'free', data: [820, 905, 960, 1040, 1115, 1180] },
+      { label: 'Pro', key: 'pro', data: [310, 348, 372, 401, 437, 468] },
+      { label: 'Enterprise', key: 'enterprise', data: [62, 66, 71, 74, 80, 86] },
     ],
   },
   hbar: {
@@ -99,8 +101,8 @@ const DATA: Record<ChartKitType, ChartKitData> = {
   radar: {
     labels: ['Latency', 'Uptime', 'Coverage', 'Docs', 'Alerting', 'Cost'],
     series: [
-      { label: 'checkout-api', data: [82, 97, 74, 61, 88, 70] },
-      { label: 'search-api', data: [69, 92, 86, 78, 64, 85] },
+      { label: 'checkout-api', key: 'checkout', data: [82, 97, 74, 61, 88, 70] },
+      { label: 'search-api', key: 'search', data: [69, 92, 86, 78, 64, 85] },
     ],
   },
 };
@@ -116,6 +118,23 @@ const CATEGORY_HEADER: Record<ChartKitType, string> = {
   radar: 'Criterion',
 };
 
+/** A mixed chart with two value axes — money left, a rate right. */
+const MIXED: ChartKitData = {
+  labels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'],
+  series: [
+    { label: 'New revenue', key: 'new', stack: 'revenue', data: [82000, 91000, 88000, 104000, 112000, 126000] },
+    { label: 'Expansion', key: 'expansion', stack: 'revenue', data: [21000, 24000, 29000, 31000, 36000, 42000] },
+    {
+      label: 'Gross margin',
+      key: 'margin',
+      type: 'line',
+      axis: 'right',
+      style: { tension: 0, pointRadius: 4 },
+      data: [71, 72, 70, 74, 76, 78],
+    },
+  ],
+};
+
 @Component({
   selector: 'app-root',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -126,8 +145,11 @@ const CATEGORY_HEADER: Record<ChartKitType, string> = {
 export class AppComponent {
   readonly gallery = GALLERY;
   readonly palette = CHART_KIT_PALETTE;
+  readonly mixed = MIXED;
 
-  /** `'light'` or `'dark'`, mirrored onto `<html data-theme>`. */
+  private readonly mixedChart = viewChild<NgxChartKitComponent>('mixedChart');
+
+  /** `'light'` or `'dark'`, mirrored onto `<html data-bs-theme>`. */
   readonly theme = signal<'light' | 'dark'>('light');
 
   /** Whether the gallery shows each chart's data table on screen. */
@@ -139,6 +161,9 @@ export class AppComponent {
   /** Whether the live chart is currently ticking. */
   readonly streaming = signal(true);
 
+  /** Shown after an export, so the demo proves it produced something. */
+  readonly exported = signal('');
+
   /** The live chart's data, replaced on every tick. */
   readonly liveData = signal<ChartKitData>({
     labels: Array.from({ length: 12 }, (_, index) => `t-${11 - index}`),
@@ -148,15 +173,29 @@ export class AppComponent {
   readonly selectedText = computed(() => {
     const point = this.selected();
     if (!point) {
-      return 'Click any point to read it here.';
+      return 'Click any point — or tab to a value in a data table — to read it here.';
     }
     const value = point.value === null ? 'no data' : point.value.toLocaleString();
-    return `${point.seriesLabel} — ${point.label}: ${value}`;
+    const key = point.seriesKey ? ` [${point.seriesKey}]` : '';
+    return `${point.seriesLabel}${key} — ${point.label}: ${value}`;
   });
 
   /** Formats the doughnut's values as money, in both table and tooltip. */
   readonly spendFormat: ChartKitValueFormat = (value) =>
     value === null ? 'No data' : `$${value.toLocaleString()}`;
+
+  /** Money in full in the table; compact on the axis, where there is no room. */
+  readonly revenueFormat: ChartKitValueFormat = (value, context) =>
+    value === null
+      ? 'No data'
+      : context.seriesKey === 'margin'
+        ? `${value}%`
+        : `$${value.toLocaleString()}`;
+
+  readonly revenueAxisFormat: ChartKitAxisFormat = (value, axis) =>
+    axis === 'right'
+      ? `${value}%`
+      : `$${value.toLocaleString(undefined, { notation: 'compact', maximumFractionDigits: 1 })}`;
 
   constructor() {
     const timer = setInterval(() => {
@@ -194,12 +233,18 @@ export class AppComponent {
     return type === 'doughnut';
   }
 
+  isShare(type: ChartKitType): boolean {
+    return type === 'pie';
+  }
+
   toggleTheme(): void {
     const next = this.theme() === 'light' ? 'dark' : 'light';
     this.theme.set(next);
-    // The only thing the toggle does. Every chart on the page notices the
-    // attribute change, re-reads the custom properties and redraws.
-    document.documentElement.setAttribute('data-theme', next);
+    // The only thing the toggle does — and it uses Bootstrap's attribute
+    // rather than the library's own, to show that the default watch list
+    // covers the conventions people actually use. Every chart on the page
+    // notices, re-reads the custom properties and redraws.
+    document.documentElement.setAttribute('data-bs-theme', next);
   }
 
   toggleTables(): void {
@@ -212,5 +257,15 @@ export class AppComponent {
 
   onPointSelect(point: ChartKitPoint): void {
     this.selected.set(point);
+  }
+
+  exportCsv(): void {
+    const csv = this.mixedChart()?.toCsv() ?? '';
+    this.exported.set(csv.split('\r\n').slice(0, 3).join('  ·  '));
+  }
+
+  exportImage(): void {
+    const image = this.mixedChart()?.toImage() ?? '';
+    this.exported.set(image ? `PNG data URL, ${image.length.toLocaleString()} characters` : 'none');
   }
 }
