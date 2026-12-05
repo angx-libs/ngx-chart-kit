@@ -5,6 +5,20 @@ All notable changes to `@angx/ngx-chart-kit`.
 This project follows [semantic versioning](https://semver.org). From 1.0.0 on,
 a breaking change to the public API means a major version.
 
+## 1.0.1
+
+Documentation only. The compiled bundle is byte-identical to 1.0.0 — there is
+no reason to upgrade for behaviour, and none not to.
+
+- `axisStep` was documented as the interval between value-axis ticks, full
+  stop. chart.js treats it as a request: where the step would put more ticks
+  on an axis than fit, it substitutes its own and yours is dropped without a
+  warning. A step of `1` holds against a maximum of 2 and does not against a
+  maximum of 26, where the axis comes back reading 11, 22, 33. The input's
+  own documentation and the README now say so.
+- The README described the demo panels as a production dashboard rebuilt.
+  They are a service-desk dashboard with invented figures, and say so.
+
 ## 1.0.0
 
 First released version. 0.1.0 was built and tagged but never published, so
