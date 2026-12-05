@@ -124,7 +124,8 @@ interface ChartKitSeries {
   type?: 'bar' | 'line' | 'area';     // mixed charts
   axis?: 'left' | 'right';            // second value axis
   stack?: string;                     // stack group
-  style?: ChartKitSeriesStyle;        // tension, fillOpacity, pointRadius, lineWidth
+  style?: ChartKitSeriesStyle;        // tension, fillOpacity, pointRadius, lineWidth,
+                                      // barRadius, barWidth, barThickness
   colorVar?: string;                  // '--brand-checkout'
   color?: string;                     // fixed; cannot follow a theme change
 }
@@ -208,7 +209,7 @@ and naming any stack turns stacking on without the flag.
 | `valueFormat` | `ChartKitValueFormat` | locale numbers | Formats a value for the table *and* the tooltip, so the two cannot disagree. |
 | `axisFormat` | `ChartKitAxisFormat` | — | Formats a value-axis tick. Told which axis, so each can differ. |
 | `categoryFormat` | `ChartKitCategoryFormat` | — | Shortens a category label for its tick. The table keeps the full one. |
-| `seriesStyle` | `ChartKitSeriesStyle` | — | Line and area defaults, overridable per series. |
+| `seriesStyle` | `ChartKitSeriesStyle` | — | Line, area and bar defaults, overridable per series. |
 | `cutout` | `string \| number` | `'62%'` | Hole size of a doughnut. |
 | `showShare` | `boolean` | `false` | Append each value's share of its series total — `1,200 (24%)`. |
 | `selectable` | `boolean` | `false` | Render table values as buttons that emit `pointSelect`. |
@@ -291,11 +292,12 @@ Set these on the chart's host, or anywhere it inherits from:
 | `--chart-kit-series-<key>` | The colour for the series with that `key` |
 | `--chart-kit-text` | The host's inherited `color` |
 | `--chart-kit-muted` | Text at 74% opacity |
-| `--chart-kit-grid` | Text at 14% opacity |
+| `--chart-kit-grid` | Text at 9% opacity |
 | `--chart-kit-surface` | The host's background, or derived from the text's luminance |
 | `--chart-kit-tooltip-bg` | Derived from the text's luminance |
 | `--chart-kit-tooltip-text` | Derived from the text's luminance |
 | `--chart-kit-font` | The host's inherited `font-family` |
+| `--chart-kit-font-size` | `11px` — tick and legend text. Chart chrome sits below body text |
 
 Only the palette, text colour and font have to come from anywhere — everything
 else is derived from the text colour's luminance. Light text means a dark

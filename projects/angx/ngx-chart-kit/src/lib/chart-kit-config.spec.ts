@@ -114,7 +114,40 @@ describe('buildChartKitDatasets', () => {
     const [area] = buildChartKitDatasets(input('area'));
     expect(area.fill).toBe(true);
     expect(area.borderColor).toBe(CHART_KIT_PALETTE[0]);
-    expect(area.backgroundColor).toBe('rgba(0, 114, 178, 0.22)');
+    expect(area.backgroundColor).toBe('rgba(0, 114, 178, 0.12)');
+  });
+
+  it('gives bars a restrained default geometry', () => {
+    const [bar] = buildChartKitDatasets(input('bar'));
+    expect(bar.borderRadius).toBe(2);
+    expect(bar.categoryPercentage).toBe(0.62);
+    expect(bar.maxBarThickness).toBe(48);
+  });
+
+  it('lets a chart square off its bars and set their width', () => {
+    const [bar] = buildChartKitDatasets(
+      input('bar', { seriesStyle: { barRadius: 0, barWidth: 0.4, barThickness: 18 } }),
+    );
+    expect(bar.borderRadius).toBe(0);
+    expect(bar.categoryPercentage).toBe(0.4);
+    expect(bar.maxBarThickness).toBe(18);
+  });
+
+  it("lets one series override the chart's bar geometry", () => {
+    const datasets = buildChartKitDatasets(
+      input('bar', {
+        seriesStyle: { barRadius: 0 },
+        data: {
+          labels: ['A'],
+          series: [
+            { label: 'Plain', data: [1] },
+            { label: 'Rounded', data: [2], style: { barRadius: 8 } },
+          ],
+        },
+      }),
+    );
+    expect(datasets[0].borderRadius).toBe(0);
+    expect(datasets[1].borderRadius).toBe(8);
   });
 
   it('does not join a line across missing data', () => {
@@ -166,15 +199,38 @@ describe('buildChartKitOptions', () => {
     expect(buildChartKitOptions(input('bar')).animation).toEqual({ duration: 420 });
   });
 
+  it('draws both axes by default and neither when asked for none', () => {
+    const both = buildChartKitOptions(input('bar'));
+    expect((both.scales!['category'] as { display: boolean }).display).toBe(true);
+    expect((both.scales!['left'] as { display: boolean }).display).toBe(true);
+
+    const bare = buildChartKitOptions(input('bar', { axes: 'none' }));
+    expect((bare.scales!['category'] as { display: boolean }).display).toBe(false);
+    expect((bare.scales!['left'] as { display: boolean }).display).toBe(false);
+  });
+
+  it('keeps the category axis while dropping the value axis', () => {
+    const options = buildChartKitOptions(input('bar', { axes: 'category' }));
+    expect((options.scales!['category'] as { display: boolean }).display).toBe(true);
+    expect((options.scales!['left'] as { display: boolean }).display).toBe(false);
+  });
+
   it('takes its colours from the theme it was handed', () => {
     const custom = readChartKitTheme({
       getPropertyValue: (property) =>
-        property === '--chart-kit-text' ? '#abcdef' : property === '--chart-kit-grid' ? '#fedcba' : '',
+        property === '--chart-kit-text'
+          ? '#abcdef'
+          : property === '--chart-kit-grid'
+            ? '#fedcba'
+            : property === '--chart-kit-muted'
+              ? '#123456'
+              : '',
     });
     const options = buildChartKitOptions(input('bar', { theme: custom }));
     const legend = options.plugins['legend'] as { labels: { color: string } };
     const yAxis = options.scales!['left'] as { grid: { color: string } };
-    expect(legend.labels.color).toBe('#abcdef');
+    // Legend labels are chrome, so they take the muted colour, not the text one.
+    expect(legend.labels.color).toBe('#123456');
     expect(yAxis.grid.color).toBe('#fedcba');
   });
 

@@ -108,7 +108,7 @@ describe('readChartKitTheme', () => {
   it('derives muted text and grid lines from the text colour', () => {
     const theme = readChartKitTheme(styleWith({ color: 'rgb(0, 0, 0)' }));
     expect(theme.muted).toBe('rgba(0, 0, 0, 0.74)');
-    expect(theme.grid).toBe('rgba(0, 0, 0, 0.14)');
+    expect(theme.grid).toBe('rgba(0, 0, 0, 0.09)');
   });
 
   it('picks dark-surface defaults when the inherited text is light', () => {

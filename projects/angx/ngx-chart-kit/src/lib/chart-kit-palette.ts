@@ -53,4 +53,6 @@ export const CHART_KIT_CSS_PROPERTIES = {
   tooltipText: '--chart-kit-tooltip-text',
   /** Font stack for every label the chart draws. */
   font: '--chart-kit-font',
+  /** Tick and legend text size, in pixels. */
+  fontSize: '--chart-kit-font-size',
 } as const;

@@ -46,14 +46,38 @@ export interface ChartKitSeriesStyle {
    */
   readonly tension?: number;
 
-  /** Opacity of an area fill, in `[0, 1]`. Default `0.22`. */
+  /**
+   * Opacity of an area fill, in `[0, 1]`. Default `0.12` — a wash under the
+   * line, not a block of colour. Raise it for a single series on a busy page;
+   * lower it again as soon as two areas overlap.
+   */
   readonly fillOpacity?: number;
 
-  /** Radius of each point marker. Default `3`; `0` hides them. */
+  /** Radius of each point marker. Default `2.5`; `0` hides them. */
   readonly pointRadius?: number;
 
   /** Line thickness. Default `2`. */
   readonly lineWidth?: number;
+
+  /**
+   * Corner radius on a bar, in pixels. Default `2` — enough to take the
+   * hardness off the corner without the bar reading as a lozenge. `0` gives
+   * square corners, which is what most data-dense dashboards use.
+   */
+  readonly barRadius?: number;
+
+  /**
+   * Share of its category slot a bar group fills, in `(0, 1]`. Default
+   * `0.62`, which leaves a clear gap between months. chart.js's own default
+   * is near `0.72` and reads heavy at twelve categories.
+   */
+  readonly barWidth?: number;
+
+  /**
+   * Ceiling on a bar's thickness in pixels, so a chart with three categories
+   * in a wide card does not draw three slabs. Default `48`.
+   */
+  readonly barThickness?: number;
 }
 
 /** One named run of values, aligned with {@link ChartKitData.labels}. */
@@ -174,6 +198,17 @@ export type ChartKitCategoryFormat = (label: string, index: number) => string;
 export type ChartKitTableMode = 'hidden' | 'visible';
 
 /** Where the legend sits relative to the plot. */
+/**
+ * Which axes a cartesian chart draws.
+ *
+ * `'none'` leaves the plot area and nothing else, which is what a dashboard
+ * wants for a single summary bar or an inline trend: the figures are already
+ * in the text beside it, and a second copy as tick labels is noise. The
+ * accessible table is unaffected either way — hiding an axis hides ink, never
+ * data.
+ */
+export type ChartKitAxes = 'both' | 'category' | 'value' | 'none';
+
 export type ChartKitLegendPosition = 'top' | 'bottom' | 'left' | 'right';
 
 /** A single cell of the accessible table. */
@@ -252,6 +287,12 @@ export interface ChartKitTheme {
   readonly tooltipText: string;
   /** Font stack for every label the chart draws. */
   readonly font: string;
+  /**
+   * Tick and legend text size in pixels, from `--chart-kit-font-size`.
+   * Defaults to `11` — chart chrome should sit below the page's body text,
+   * not compete with it.
+   */
+  readonly fontSize: number;
   /**
    * Resolves any custom property against the same style the rest of this
    * theme was read from. This is what lets a series name its own colour

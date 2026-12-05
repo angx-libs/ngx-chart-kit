@@ -16,6 +16,8 @@ const MAX_SERIES_SLOTS = 24;
 
 /** Used when the host has no colour of its own to inherit — a bare `<body>`. */
 const FALLBACK_TEXT = '#1f2328';
+/** Chart chrome sits below body text; 11px is the smallest size that stays legible. */
+const FALLBACK_FONT_SIZE = 11;
 const FALLBACK_FONT =
   'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
 
@@ -23,6 +25,24 @@ const FALLBACK_FONT =
 function read(style: ChartKitStyleSource, property: string): string | undefined {
   const value = style.getPropertyValue(property)?.trim();
   return value ? value : undefined;
+}
+
+/**
+ * Reads a length as a number of pixels. A bare number or a `px` value is
+ * taken as given; anything else (`em`, `rem`, a calc) cannot be resolved
+ * without a layout pass, so it falls back rather than guessing wrong.
+ */
+function readSize(style: ChartKitStyleSource, property: string): number | undefined {
+  const raw = read(style, property);
+  if (!raw) {
+    return undefined;
+  }
+  const match = /^(-?\d*\.?\d+)(px)?$/.exec(raw);
+  if (!match) {
+    return undefined;
+  }
+  const size = Number(match[1]);
+  return Number.isFinite(size) && size > 0 ? size : undefined;
 }
 
 /**
@@ -115,11 +135,12 @@ export function readChartKitTheme(
     palette: readPalette(style, paletteOverride),
     text,
     muted: read(style, CHART_KIT_CSS_PROPERTIES.muted) ?? withAlpha(text, 0.74),
-    grid: read(style, CHART_KIT_CSS_PROPERTIES.grid) ?? withAlpha(text, 0.14),
+    grid: read(style, CHART_KIT_CSS_PROPERTIES.grid) ?? withAlpha(text, 0.09),
     surface,
     tooltipBackground,
     tooltipText,
     font: read(style, CHART_KIT_CSS_PROPERTIES.font) ?? read(style, 'font-family') ?? FALLBACK_FONT,
+    fontSize: readSize(style, CHART_KIT_CSS_PROPERTIES.fontSize) ?? FALLBACK_FONT_SIZE,
     property: (name) => read(style, name),
   };
 }

@@ -35,6 +35,7 @@ import type { ChartKitHidden } from './chart-kit.types';
 import { readChartKitTheme, type ChartKitStyleSource } from './chart-kit-theme';
 import { CHART_KIT_THEME_ATTRIBUTES, CHART_KIT_WATCH_STYLESHEETS } from './chart-kit-tokens';
 import type {
+  ChartKitAxes,
   ChartKitAxisFormat,
   ChartKitCategoryFormat,
   ChartKitData,
@@ -383,6 +384,13 @@ export class NgxChartKitComponent {
   readonly beginAtZero = input(true, { transform: booleanAttribute });
 
   /**
+   * Which axes to draw. `'none'` gives a bare plot area, for a summary bar or
+   * an inline trend whose figures are already in the text beside it. The
+   * accessible table is unaffected: this hides ink, never data.
+   */
+  readonly axes = input<ChartKitAxes>('both');
+
+  /**
    * Overrides the palette from TypeScript. The CSS custom properties are the
    * better route — a palette passed here cannot follow a theme change — but
    * this exists for a palette that comes from data rather than from design.
@@ -567,6 +575,7 @@ export class NgxChartKitComponent {
     tooltips: this.tooltips(),
     animate: this.animate() && !this.reducedMotion(),
     beginAtZero: this.beginAtZero(),
+    axes: this.axes(),
     locale: this.locale(),
     axisFormat: this.axisFormat(),
     categoryFormat: this.categoryFormat(),

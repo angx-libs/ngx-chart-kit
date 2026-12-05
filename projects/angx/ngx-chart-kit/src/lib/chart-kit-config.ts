@@ -8,6 +8,7 @@ import {
 } from './chart-kit-table';
 import { withAlpha } from './chart-kit-color';
 import type {
+  ChartKitAxes,
   ChartKitAxis,
   ChartKitHidden,
   ChartKitAxisFormat,
@@ -41,9 +42,16 @@ const RIGHT_SCALE = 'right';
 /** Defaults for line and area drawing, overridable per chart and per series. */
 const DEFAULT_STYLE: Required<ChartKitSeriesStyle> = {
   tension: 0.32,
-  fillOpacity: 0.22,
-  pointRadius: 3,
+  // Restrained on purpose. A chart is chrome around a number, and defaults
+  // that shout have to be undone by every consumer who cares how the page
+  // looks. A wash under the line, a slim bar, a corner that is softened
+  // rather than rounded off.
+  fillOpacity: 0.12,
+  pointRadius: 2.5,
   lineWidth: 2,
+  barRadius: 2,
+  barWidth: 0.62,
+  barThickness: 48,
 };
 
 /** Forms that draw arcs around a centre and so have no cartesian scales. */
@@ -99,6 +107,10 @@ function resolveStyle(
     fillOpacity: seriesStyle?.fillOpacity ?? chartStyle?.fillOpacity ?? DEFAULT_STYLE.fillOpacity,
     pointRadius: seriesStyle?.pointRadius ?? chartStyle?.pointRadius ?? DEFAULT_STYLE.pointRadius,
     lineWidth: seriesStyle?.lineWidth ?? chartStyle?.lineWidth ?? DEFAULT_STYLE.lineWidth,
+    barRadius: seriesStyle?.barRadius ?? chartStyle?.barRadius ?? DEFAULT_STYLE.barRadius,
+    barWidth: seriesStyle?.barWidth ?? chartStyle?.barWidth ?? DEFAULT_STYLE.barWidth,
+    barThickness:
+      seriesStyle?.barThickness ?? chartStyle?.barThickness ?? DEFAULT_STYLE.barThickness,
   };
 }
 
@@ -124,6 +136,8 @@ export interface ChartKitDataset {
   yAxisID?: string;
   borderRadius?: number;
   maxBarThickness?: number;
+  categoryPercentage?: number;
+  barPercentage?: number;
   fill?: boolean;
   tension?: number;
   pointRadius?: number;
@@ -149,6 +163,7 @@ export interface ChartKitRenderInput {
   readonly tooltips: boolean;
   readonly animate: boolean;
   readonly beginAtZero: boolean;
+  readonly axes?: ChartKitAxes;
   readonly locale?: string;
   readonly axisFormat?: ChartKitAxisFormat;
   readonly categoryFormat?: ChartKitCategoryFormat;
@@ -256,7 +271,17 @@ export function buildChartKitDatasets(input: ChartKitRenderInput): ChartKitDatas
     switch (drawnAs) {
       case 'bar':
       case 'hbar':
-        return { ...base, borderRadius: 4, maxBarThickness: 64 };
+        return {
+          ...base,
+          borderRadius: style.barRadius,
+          maxBarThickness: style.barThickness,
+          // `categoryPercentage` is the share of the slot the whole group
+          // takes; `barPercentage` divides that between grouped series. Only
+          // the first is exposed, because the second is about the gap between
+          // bars that belong together and has one sensible answer.
+          categoryPercentage: style.barWidth,
+          barPercentage: 0.92,
+        };
 
       case 'line':
       case 'area':
@@ -304,13 +329,21 @@ export function buildChartKitDatasets(input: ChartKitRenderInput): ChartKitDatas
   });
 }
 
+/** Whether a given axis draws at all. Default is both. */
+function showsAxis(axes: ChartKitAxes | undefined, which: 'category' | 'value'): boolean {
+  const setting = axes ?? 'both';
+  return setting === 'both' || setting === which;
+}
+
 /** Styling shared by every scale. */
 function scaleChrome(theme: ChartKitTheme) {
   return {
-    border: { color: theme.grid, display: true },
+    // No spine. The grid line at zero already reads as a baseline, and a
+    // second line along the axis is ink that carries nothing.
+    border: { display: false },
     ticks: {
       color: theme.muted,
-      font: { family: theme.font, size: 12 },
+      font: { family: theme.font, size: theme.fontSize },
       padding: 8,
     },
   };
@@ -324,6 +357,7 @@ function categoryScale(input: ChartKitRenderInput) {
 
   return {
     ...chrome,
+    display: showsAxis(input.axes, 'category'),
     type: 'category',
     axis: isHorizontal(type) ? 'y' : 'x',
     position: isHorizontal(type) ? 'left' : 'bottom',
@@ -362,6 +396,7 @@ function valueScale(input: ChartKitRenderInput, axis: ChartKitAxis) {
 
   return {
     ...chrome,
+    display: showsAxis(input.axes, 'value'),
     type: 'linear',
     axis: horizontal ? 'x' : 'y',
     position,
@@ -494,13 +529,13 @@ export function buildChartKitOptions(input: ChartKitRenderInput): ChartKitOption
             }
           : {}),
         labels: {
-          color: theme.text,
-          font: { family: theme.font, size: 12 },
+          color: theme.muted,
+          font: { family: theme.font, size: theme.fontSize },
           usePointStyle: true,
           pointStyle: 'circle',
-          boxWidth: 8,
-          boxHeight: 8,
-          padding: 16,
+          boxWidth: 7,
+          boxHeight: 7,
+          padding: 14,
         },
       },
       tooltip: {
@@ -550,11 +585,11 @@ export function buildChartKitOptions(input: ChartKitRenderInput): ChartKitOption
         beginAtZero: input.beginAtZero,
         grid: { color: theme.grid },
         angleLines: { color: theme.grid },
-        pointLabels: { color: theme.muted, font: { family: theme.font, size: 12 } },
+        pointLabels: { color: theme.muted, font: { family: theme.font, size: theme.fontSize } },
         ticks: {
           color: theme.muted,
           backdropColor: 'transparent',
-          font: { family: theme.font, size: 11 },
+          font: { family: theme.font, size: theme.fontSize },
           ...(input.axisFormat
             ? { callback: (value: unknown) => input.axisFormat!(Number(value), 'left') }
             : {}),

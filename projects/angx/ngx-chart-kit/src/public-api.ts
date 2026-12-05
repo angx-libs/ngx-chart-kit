@@ -10,6 +10,7 @@
 export { NgxChartKitComponent } from './lib/ngx-chart-kit.component';
 
 export type {
+  ChartKitAxes,
   ChartKitAxis,
   ChartKitAxisFormat,
   ChartKitCategoryFormat,

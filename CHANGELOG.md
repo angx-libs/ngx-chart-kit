@@ -35,6 +35,26 @@ everything below is simply what 1.0.0 is — there is nothing to migrate from.
 - **Stack groups.** A per-series `stack` name stacks only the series sharing
   it, so some series stack while another stands apart.
 
+### How it looks out of the box
+
+Defaults are deliberately restrained, because a chart is chrome around a
+number and a library whose defaults shout has to be undone by everyone who
+cares how their page looks. Bars are slim (62% of their slot) with a 2px
+corner rather than a rounded end; an area is a 12% wash under its line, not a
+block of colour; grid lines sit at 9% of the text colour; ticks and legend
+labels are 11px in the muted colour; and no axis draws a spine, since the grid
+line at zero already reads as a baseline.
+
+All of it is adjustable:
+
+- `seriesStyle` (and `style` on one series) carries `barRadius`, `barWidth`,
+  `barThickness`, `fillOpacity`, `tension`, `pointRadius` and `lineWidth`.
+- `--chart-kit-font-size` sets tick and legend text.
+- `axes` takes `'both' | 'category' | 'value' | 'none'`. `'none'` leaves a bare
+  plot area — what a dashboard wants for a single summary bar whose figures
+  are already in the text beside it. It hides ink, never data: the accessible
+  table is unchanged.
+
 ### Formatting
 
 - `valueFormat` formats the table and the tooltip from one function.
