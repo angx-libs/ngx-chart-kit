@@ -1,0 +1,97 @@
+<header class="page-header">
+  <div>
+    <h1>&#64;angx/ngx-chart-kit</h1>
+    <p class="tagline">
+      Accessible chart.js charts for Angular. Every chart below also renders a real data table —
+      hidden from sight, visible to a screen reader — and takes its colours from CSS custom
+      properties, so the theme toggle recolours all of them without rebinding a single input.
+    </p>
+  </div>
+
+  <div class="controls">
+    <button type="button" (click)="toggleTheme()">
+      {{ theme() === 'light' ? 'Dark theme' : 'Light theme' }}
+    </button>
+    <button type="button" (click)="toggleTables()">
+      {{ tableMode() === 'hidden' ? 'Show data tables' : 'Hide data tables' }}
+    </button>
+  </div>
+</header>
+
+<section class="panel">
+  <div class="panel__head">
+    <h2>Live data</h2>
+    <button type="button" (click)="toggleStreaming()">
+      {{ streaming() ? 'Pause' : 'Resume' }}
+    </button>
+  </div>
+  <p class="note">
+    New values arrive every 1.2&nbsp;s. The chart instance is never rebuilt — the data goes into
+    chart.js's own <code>update()</code>, and the hidden table updates with it.
+  </p>
+  <chart-kit
+    type="line"
+    [data]="liveData()"
+    caption="Request rate, last 12 samples"
+    description="Requests per second, sampled every 1.2 seconds."
+    categoryHeader="Sample"
+    [height]="260"
+    [dataTable]="tableMode()"
+    (pointSelect)="onPointSelect($event)"
+  />
+</section>
+
+<section class="panel">
+  <h2>Every chart type</h2>
+  <p class="note" aria-live="polite">{{ selectedText() }}</p>
+
+  <div class="grid">
+    @for (entry of gallery; track entry.type) {
+      <article class="card">
+        <h3>
+          {{ entry.caption }}
+          <code>{{ entry.type }}</code>
+        </h3>
+        <chart-kit
+          [type]="entry.type"
+          [data]="dataFor(entry.type)"
+          [caption]="entry.caption"
+          [description]="entry.description"
+          [categoryHeader]="categoryHeaderFor(entry.type)"
+          [stacked]="isStacked(entry.type)"
+          [valueFormat]="isSpend(entry.type) ? spendFormat : undefined"
+          [dataTable]="tableMode()"
+          [height]="280"
+          (pointSelect)="onPointSelect($event)"
+        />
+      </article>
+    }
+  </div>
+</section>
+
+<section class="panel">
+  <h2>The default palette</h2>
+  <p class="note">
+    Six Okabe&ndash;Ito hues plus a violet and a neutral grey, all held in the mid-luminance band so
+    the same palette keeps its contrast on a near-white and a near-black surface. Override the whole
+    thing with <code>--chart-kit-palette</code>, or one slot with
+    <code>--chart-kit-series-3</code>.
+  </p>
+  <ul class="swatches">
+    @for (color of palette; track color) {
+      <li>
+        <span class="swatch" [style.background]="color"></span>
+        <code>{{ color }}</code>
+      </li>
+    }
+  </ul>
+</section>
+
+<footer class="page-footer">
+  <p>
+    Built by
+    <a href="https://coderabhi.in" rel="noopener">Abhishek Singh</a>
+    &middot;
+    <a href="https://github.com/angx-libs/ngx-chart-kit" rel="noopener">GitHub</a>
+  </p>
+</footer>

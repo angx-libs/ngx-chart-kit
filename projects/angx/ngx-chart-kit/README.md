@@ -1,0 +1,312 @@
+# @angx/ngx-chart-kit
+
+Accessible, signal-based [chart.js](https://www.npmjs.com/package/chart.js) charts for Angular.
+
+[npm](https://www.npmjs.com/package/@angx/ngx-chart-kit) · [Docs](https://coderabhi.in/ngx-chart-kit.html) · [GitHub](https://github.com/angx-libs/ngx-chart-kit)
+
+> **0.1.0 — unreleased and unproven.** The API below is deliberate, but nobody
+> has built anything on it yet. Expect it to move before 1.0.
+
+`ng2-charts` already wraps chart.js for Angular, and a second thin wrapper
+would be pointless. This one is not thin, and it is not general: it makes four
+specific choices that a wrapper around chart.js's options object cannot make
+for you.
+
+## Why this exists
+
+**1. Every chart has a text equivalent, and it cannot go stale.**
+
+A `<canvas>` is a bitmap. Assistive technology can see precisely nothing in it,
+which means a chart without a text equivalent is a chart some of your readers
+cannot read at all. This is the single most common real defect in charting
+wrappers, and it is not fixed by an `aria-label` that says "sales chart".
+
+So every chart here also renders a real `<table>` — caption, column headers,
+row headers — built from the same data the canvas draws. It is visually hidden
+by default and fully present in the accessibility tree. Because it is derived
+rather than authored, it updates when your data does. There is no input that
+turns it off.
+
+**2. Signals throughout, and updates in place.**
+
+Inputs are signals. No `ngOnChanges`, no string-matching on `SimpleChanges`,
+`OnPush`, zoneless-friendly. Changing an input recomputes the configuration and
+hands it to chart.js's own `update()`, so the chart instance, the canvas and
+any hover state survive. The chart is only rebuilt when the chart.js controller
+itself has to change.
+
+**3. chart.js is never in your initial bundle.**
+
+chart.js is around 200 kB. It is imported dynamically on first draw, so an
+application that renders no chart on its landing route pays nothing, and only
+the controllers the chart forms you actually use require are registered — never
+`chart.js/auto`, which registers everything. The demo app in this repo builds
+to a 153 kB initial bundle with chart.js in a 209 kB lazy chunk.
+
+Every `document`, `window` and canvas touch is behind `isPlatformBrowser`. On
+the server the component renders its table and nothing else, so it is safe to
+import in a server-rendered route.
+
+**4. Colours come from CSS, read at draw time.**
+
+Set a few custom properties and your dark-mode switch recolours every chart on
+the page. No palette threaded through inputs, no theme service, no inputs
+rebound. The component watches `prefers-color-scheme` and the document
+attributes a theme toggle usually sets, re-reads the resolved CSS and redraws.
+
+## Requirements
+
+| | |
+|---|---|
+| Angular | 21 or 22 |
+| chart.js | ^4.4.0 |
+
+## Install
+
+```bash
+npm i @angx/ngx-chart-kit chart.js
+```
+
+`chart.js` is a peer dependency, so install it alongside. There is nothing else
+— no `@angular/cdk`, no wrapper library, no plugin packages.
+
+## Usage
+
+```ts
+import { Component, signal } from '@angular/core';
+import { NgxChartKitComponent, type ChartKitData } from '@angx/ngx-chart-kit';
+
+@Component({
+  selector: 'app-revenue',
+  imports: [NgxChartKitComponent],
+  template: `
+    <chart-kit
+      type="bar"
+      [data]="data()"
+      caption="Revenue by quarter"
+      description="Net revenue in thousands of dollars, excluding refunds."
+      categoryHeader="Quarter"
+    />
+  `,
+})
+export class RevenueComponent {
+  readonly data = signal<ChartKitData>({
+    labels: ['Q1', 'Q2', 'Q3', 'Q4'],
+    series: [
+      { label: 'Revenue', data: [820, 905, 960, 1040] },
+      { label: 'Costs', data: [310, 348, 372, 401] },
+    ],
+  });
+}
+```
+
+Call `data.set(...)` and the chart animates to the new values. The hidden table
+changes with it.
+
+## The data shape
+
+Labels down the side, named series across the top — the same shape a table has,
+which is what makes the accessible table a mechanical transformation rather
+than something you maintain twice.
+
+```ts
+interface ChartKitData {
+  labels: readonly string[];
+  series: readonly {
+    label: string;
+    data: readonly (number | null | undefined)[];
+    color?: string;
+  }[];
+}
+```
+
+`null` and `undefined` mean "no value here". The chart leaves a gap — a line
+breaks rather than drawing straight through it — and the table says so in
+words, because a screen reader reads an empty cell as "blank", which does not
+distinguish missing data from a broken table.
+
+A series longer than `labels` is not silently dropped: the extra rows get
+generated labels (`Item 7`), so nothing is ever drawn without being described.
+
+## Chart types
+
+| `type` | Draws |
+|---|---|
+| `bar` | Vertical bars |
+| `hbar` | Horizontal bars |
+| `line` | Lines |
+| `area` | Lines with the area beneath them filled |
+| `pie` | Pie |
+| `doughnut` | Pie with a hole |
+| `radar` | Radar / spider |
+
+`hbar` and `area` are separate entries rather than flags because that is how
+you think about them. They share a chart.js controller with `bar` and `line`
+respectively, so switching between those pairs at runtime updates in place
+rather than rebuilding.
+
+## Inputs
+
+| Input | Type | Default | Description |
+|---|---|---|---|
+| `data` | `ChartKitData` | *required* | The data to draw, and the data the table is built from. |
+| `caption` | `string` | *required* | The chart's accessible name and the table's `<caption>`. |
+| `type` | `ChartKitType` | `'bar'` | Which form to draw. |
+| `description` | `string` | `''` | Longer explanation, referenced by the canvas's `aria-describedby`. |
+| `categoryHeader` | `string` | `'Category'` | Header of the table's first column. |
+| `dataTable` | `'hidden' \| 'visible'` | `'hidden'` | Where the table goes. There is no third value. |
+| `height` | `number` | `320` | Height of the drawing area in CSS pixels. Width follows the host. |
+| `stacked` | `boolean` | `false` | Stack series. Bar and area charts. |
+| `legend` | `boolean` | `true` | Ignored for a single-series cartesian chart. |
+| `tooltips` | `boolean` | `true` | Tooltips on hover. |
+| `animate` | `boolean` | `true` | Forced off when the reader prefers reduced motion. |
+| `beginAtZero` | `boolean` | `true` | Keeps bar lengths proportional to their values. |
+| `palette` | `readonly string[]` | — | Overrides the palette from TypeScript. Prefer the CSS properties. |
+| `locale` | `string` | runtime's | Locale for the default number formatting. |
+| `valueFormat` | `ChartKitValueFormat` | locale numbers | Formats a value for the table *and* the tooltip, so the two cannot disagree. |
+| `emptyValueText` | `string` | `'No data'` | Table text for a missing value. Read aloud, so not an empty string. |
+
+`caption` is required on purpose. A chart nobody can name is a chart some
+readers cannot use, and an optional caption is a caption most charts ship
+without.
+
+## Outputs
+
+| Output | Type | Fires when |
+|---|---|---|
+| `pointSelect` | `ChartKitPoint` | A reader clicks a point. Supplementary to the table, not a replacement for it. |
+| `chartCreate` | `Chart` | The chart.js instance is created, and again after a rebuild. |
+| `renderError` | `unknown` | The chart.js chunk failed to load, or the canvas refused a context. The table is on the page either way. |
+
+`chartCreate` is the deliberate escape hatch. Reach for it to register a
+plugin, read a scale or export an image. What this library will not do is
+re-export chart.js's whole options object as its primary API — at that point it
+adds nothing you could not get from chart.js directly.
+
+## Theming
+
+Set these on the chart's host, or anywhere it inherits from:
+
+| Property | Default |
+|---|---|
+| `--chart-kit-palette` | The palette below, as a comma-separated list |
+| `--chart-kit-series-N` | Overrides palette slot *N*, 1-based. Past the end, extends it |
+| `--chart-kit-text` | The host's inherited `color` |
+| `--chart-kit-muted` | Text at 74% opacity |
+| `--chart-kit-grid` | Text at 14% opacity |
+| `--chart-kit-surface` | The host's background, or derived from the text's luminance |
+| `--chart-kit-tooltip-bg` | Derived from the text's luminance |
+| `--chart-kit-tooltip-text` | Derived from the text's luminance |
+| `--chart-kit-font` | The host's inherited `font-family` |
+
+Only the palette, text colour and font have to come from anywhere — everything
+else is derived from the text colour's luminance. Light text means a dark
+surface, so a consumer who sets nothing at all still gets grid lines and
+tooltips that suit whichever surface the chart landed on. That derivation is
+the reason colours are read at draw time rather than at construction:
+
+```css
+:root {
+  --chart-kit-text: #15181d;
+  --chart-kit-grid: rgb(21 24 29 / 0.12);
+}
+
+:root[data-theme='dark'] {
+  --chart-kit-text: #e8eaee;
+  --chart-kit-grid: rgb(232 234 238 / 0.14);
+}
+```
+
+That is the whole of a dark-mode switch. Flipping `data-theme` on `<html>`
+recolours every chart on the page.
+
+If you switch themes some other way — a stylesheet swapped at runtime, a
+property set from script on an ancestor — call `refreshTheme()` on the
+component.
+
+A colour passed as `series.color` or through the `palette` input cannot follow
+a theme change. That is the trade-off for setting it from TypeScript.
+
+### The default palette
+
+```
+#0072b2  #e69f00  #009e73  #cc79a7  #56b4e9  #d55e00  #785ef0  #7f7f7f
+blue     orange   green    pink     sky      vermil.  violet   grey
+```
+
+Six hues from the [Okabe–Ito](https://jfly.uni-koeln.de/color/)
+colour-blind-safe set, with two deliberate departures:
+
+- **Okabe–Ito's black is dropped.** It is invisible against a dark surface, and
+  this library does not assume a white page.
+- **Okabe–Ito's `#F0E442` yellow is dropped.** Its relative luminance is about
+  0.79, so a 2px line or a small legend swatch in it falls below 3:1 against
+  white.
+
+That leaves six, extended with a violet from IBM's colour-blind-safe palette
+and a neutral grey in the last slot, which reads naturally as "other" when a
+chart needs more than seven series. Every entry sits in the mid-luminance band,
+roughly 0.15–0.5, which is what lets one palette hold its contrast on a
+near-white and a near-black surface instead of being swapped out per theme.
+
+The order separates the pairs most easily confused under protanopia and
+deuteranopia: blue and orange first, with sky blue held back to slot five so it
+is never adjacent to the darker blue.
+
+## Server-side rendering
+
+Nothing needs configuring. On the server the component renders its table and no
+canvas; in the browser it attaches the canvas and loads chart.js. A
+server-rendered page therefore ships the chart's data as readable HTML before
+any JavaScript arrives, which is a reasonable thing to happen even when
+everything works.
+
+## What is exported
+
+```ts
+NgxChartKitComponent          // the component
+CHART_KIT_PALETTE             // the default palette
+CHART_KIT_CSS_PROPERTIES      // the custom property names
+buildChartKitTable            // the data-to-table transformation
+chartKitLabels, chartKitRowCount, toChartValue, createDefaultValueFormat
+readChartKitTheme, paletteColor
+```
+
+The helpers are exported because the accessible table is the library's point
+and worth being able to build directly — for a custom renderer, a CSV export,
+or a test of your own.
+
+## Development
+
+```bash
+npm install
+npm run build:lib   # build the package into dist/angx/ngx-chart-kit
+npm start           # build the lib, then serve the demo app
+npm test            # run the library unit tests
+```
+
+The demo app shows every chart type, a live-updating chart, a light/dark toggle
+and a switch that reveals the hidden data tables.
+
+## Support
+
+If you like my work and feel like buying me a coffee, please feel free to do so:
+
+[Buy Me A Coffee](https://buymeacoffee.com/er.abhishek)
+
+## Author
+
+Built and maintained by **Abhishek Singh**, a backend and AI engineer.
+
+I also build **[AITranslate](https://aitranslate.in)** — it translates text, images and PDFs
+across 132 languages and re-renders the result in place, so the fonts, colours and layout of the
+original survive the translation. It has a REST API with credit metering if you need it inside your
+own product.
+
+- Website and projects — [coderabhi.in](https://coderabhi.in)
+- Writing on backend, distributed systems and AI — [coderabhi.in/articles](https://coderabhi.in/articles/)
+- [GitHub](https://github.com/asingh0601) · [npm](https://www.npmjs.com/~onlyabhishek) · [X](https://x.com/only_abhishek)
+
+## License
+
+MIT © [Abhishek Singh](https://coderabhi.in)

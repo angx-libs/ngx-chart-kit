@@ -1,0 +1,48 @@
+{
+  "name": "@angx/ngx-chart-kit",
+  "version": "0.1.0",
+  "description": "Accessible, signal-based chart.js components for Angular: every chart ships a screen-reader data table, loads chart.js lazily and takes its colours from CSS custom properties.",
+  "license": "MIT",
+  "author": {
+    "name": "Abhishek Singh",
+    "url": "https://coderabhi.in"
+  },
+  "homepage": "https://coderabhi.in/ngx-chart-kit.html",
+  "bugs": {
+    "url": "https://github.com/angx-libs/ngx-chart-kit/issues"
+  },
+  "peerDependencies": {
+    "@angular/common": "^21.0.0 || ^22.0.0",
+    "@angular/core": "^21.0.0 || ^22.0.0",
+    "chart.js": "^4.4.0"
+  },
+  "dependencies": {
+    "tslib": "^2.8.1"
+  },
+  "sideEffects": false,
+  "keywords": [
+    "angular",
+    "angular charts",
+    "accessible charts",
+    "angular chart.js",
+    "ngx charts",
+    "ngx chart kit",
+    "a11y charts",
+    "screen reader charts",
+    "signals",
+    "standalone",
+    "ssr",
+    "zoneless",
+    "lazy loaded charts",
+    "dark mode charts",
+    "chart.js"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/angx-libs/ngx-chart-kit.git"
+  },
+  "funding": {
+    "type": "buymeacoffee",
+    "url": "https://buymeacoffee.com/er.abhishek"
+  }
+}

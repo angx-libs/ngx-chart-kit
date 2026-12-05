@@ -1,0 +1,48 @@
+/*
+ * Demo theme. Everything the charts read is a CSS custom property declared
+ * here — flipping `data-theme` on <html> is the whole of the dark-mode switch,
+ * and the charts follow without a single input being rebound.
+ */
+
+:root {
+  color-scheme: light;
+
+  --page: #f6f7f9;
+  --surface: #ffffff;
+  --text: #15181d;
+  --muted: #5b626d;
+  --border: #e2e5ea;
+  --accent: #0072b2;
+
+  /* Read by @angx/ngx-chart-kit. */
+  --chart-kit-text: var(--text);
+  --chart-kit-muted: var(--muted);
+  --chart-kit-grid: rgba(21, 24, 29, 0.12);
+  --chart-kit-surface: var(--surface);
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --page: #0f1115;
+  --surface: #171a20;
+  --text: #e8eaee;
+  --muted: #a2a9b4;
+  --border: #272b33;
+  --accent: #56b4e9;
+
+  --chart-kit-grid: rgba(232, 234, 238, 0.14);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--page);
+  color: var(--text);
+  font: 15px/1.5 system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
