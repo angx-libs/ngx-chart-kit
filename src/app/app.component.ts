@@ -17,6 +17,7 @@ import {
   type ChartKitType,
   type ChartKitValueFormat,
 } from '@angx/ngx-chart-kit';
+import { DashboardPanelsComponent } from './dashboard-panels.component';
 
 /** Every form the library exposes, with the caption each card shows. */
 const GALLERY: readonly { type: ChartKitType; caption: string; description: string }[] = [
@@ -138,7 +139,7 @@ const MIXED: ChartKitData = {
 @Component({
   selector: 'app-root',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NgxChartKitComponent],
+  imports: [NgxChartKitComponent, DashboardPanelsComponent],
   templateUrl: './app.component.html',
   styleUrl: './app.component.css',
 })

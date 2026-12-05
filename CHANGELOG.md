@@ -54,6 +54,15 @@ All of it is adjustable:
   plot area — what a dashboard wants for a single summary bar whose figures
   are already in the text beside it. It hides ink, never data: the accessible
   table is unchanged.
+- `axisMin`, `axisMax` and `axisStep` bound and step the primary value axis.
+  `axisMax` set to a stack's total makes a summary bar fill its card rather
+  than stopping short at a round number; `axisStep: 1` keeps a count axis on
+  whole numbers.
+- A stacked bar rounds only the outer ends of each stack, worked out per
+  category. chart.js applies `borderRadius` per segment and, with its default
+  `borderSkipped`, only the last dataset gets a rounded outer edge — so a
+  stack ending in a sliver draws square, and a middle segment would round
+  against its neighbour. Corners are now decided per bar, skipping zeroes.
 
 ### Formatting
 

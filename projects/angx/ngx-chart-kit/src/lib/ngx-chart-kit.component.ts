@@ -391,6 +391,17 @@ export class NgxChartKitComponent {
   readonly axes = input<ChartKitAxes>('both');
 
   /**
+   * Fixed bounds for the value axis, on the primary axis only. Set `axisMax`
+   * to a stack's total to make a single summary bar fill its card rather than
+   * stopping short at whatever round number the scale chose.
+   */
+  readonly axisMin = input<number | undefined>(undefined);
+  readonly axisMax = input<number | undefined>(undefined);
+
+  /** Interval between value-axis ticks. Set `1` for a count, which has no half. */
+  readonly axisStep = input<number | undefined>(undefined);
+
+  /**
    * Overrides the palette from TypeScript. The CSS custom properties are the
    * better route — a palette passed here cannot follow a theme change — but
    * this exists for a palette that comes from data rather than from design.
@@ -576,6 +587,9 @@ export class NgxChartKitComponent {
     animate: this.animate() && !this.reducedMotion(),
     beginAtZero: this.beginAtZero(),
     axes: this.axes(),
+    axisMin: this.axisMin(),
+    axisMax: this.axisMax(),
+    axisStep: this.axisStep(),
     locale: this.locale(),
     axisFormat: this.axisFormat(),
     categoryFormat: this.categoryFormat(),

@@ -134,7 +134,8 @@ export interface ChartKitDataset {
   stack?: string;
   xAxisID?: string;
   yAxisID?: string;
-  borderRadius?: number;
+  borderRadius?: number | ChartKitCorners | ((context: { dataIndex: number }) => ChartKitCorners);
+  borderSkipped?: boolean;
   maxBarThickness?: number;
   categoryPercentage?: number;
   barPercentage?: number;
@@ -164,6 +165,9 @@ export interface ChartKitRenderInput {
   readonly animate: boolean;
   readonly beginAtZero: boolean;
   readonly axes?: ChartKitAxes;
+  readonly axisMin?: number;
+  readonly axisMax?: number;
+  readonly axisStep?: number;
   readonly locale?: string;
   readonly axisFormat?: ChartKitAxisFormat;
   readonly categoryFormat?: ChartKitCategoryFormat;
@@ -194,6 +198,87 @@ export function isStacking(input: ChartKitRenderInput): boolean {
   return input.stacked || input.data.series.some((series) => series.stack !== undefined);
 }
 
+/** Per-corner radii, as chart.js accepts them on a bar. */
+export interface ChartKitCorners {
+  topLeft: number;
+  topRight: number;
+  bottomLeft: number;
+  bottomRight: number;
+}
+
+/**
+ * Which segments sit at each end of their stack, per category.
+ *
+ * chart.js rounds a stacked bar's corners per segment, and with its default
+ * `borderSkipped` only the last dataset in the stack gets a rounded outer
+ * edge. When that last dataset happens to be a sliver — a service with two
+ * cases out of a thousand — the whole bar reads as square. Worse, a segment
+ * in the middle of the stack would round against its neighbour and show a
+ * seam. So the ends are worked out per category here, and the radius is
+ * applied as a scriptable option: leading corners on the first segment that
+ * contributes anything, trailing corners on the last, nothing in between.
+ */
+function stackEdges(
+  input: ChartKitRenderInput,
+  rows: number,
+): { leading: boolean[][]; trailing: boolean[][] } {
+  const series = input.data.series;
+  const leading = series.map(() => new Array<boolean>(rows).fill(false));
+  const trailing = series.map(() => new Array<boolean>(rows).fill(false));
+
+  // Only bars stack, and only within their own stack name and value axis.
+  const groups = new Map<string, number[]>();
+  series.forEach((entry, index) => {
+    const drawn = effectiveSeriesType(input.type, entry);
+    if (drawn !== 'bar' && drawn !== 'hbar') {
+      return;
+    }
+    if (input.hidden?.series.has(index)) {
+      return;
+    }
+    const key = `${entry.stack ?? ''}|${entry.axis ?? 'left'}`;
+    const list = groups.get(key);
+    if (list) {
+      list.push(index);
+    } else {
+      groups.set(key, [index]);
+    }
+  });
+
+  for (const list of groups.values()) {
+    for (let row = 0; row < rows; row += 1) {
+      // A zero contributes no pixels, so rounding its corners would put the
+      // radius on a segment nobody can see.
+      const drawn = list.filter((index) => {
+        const value = toChartValue(series[index].data[row]);
+        return value !== null && value !== 0;
+      });
+      if (drawn.length === 0) {
+        continue;
+      }
+      leading[drawn[0]][row] = true;
+      trailing[drawn[drawn.length - 1]][row] = true;
+    }
+  }
+
+  return { leading, trailing };
+}
+
+/** The corners to round, given which end of its stack a segment is at. */
+function stackCorners(
+  leading: boolean,
+  trailing: boolean,
+  horizontal: boolean,
+  radius: number,
+): ChartKitCorners {
+  // A horizontal stack grows left to right, a vertical one bottom to top.
+  const start = leading ? radius : 0;
+  const end = trailing ? radius : 0;
+  return horizontal
+    ? { topLeft: start, bottomLeft: start, topRight: end, bottomRight: end }
+    : { bottomLeft: start, bottomRight: start, topLeft: end, topRight: end };
+}
+
 /** The scale id a series' values are measured against. */
 function valueScaleFor(series: ChartKitSeries): string {
   return series.axis === 'right' ? RIGHT_SCALE : LEFT_SCALE;
@@ -219,6 +304,8 @@ export function buildChartKitDatasets(input: ChartKitRenderInput): ChartKitDatas
   // all tie, and the tie is broken by position, so declaring the line first
   // would put the bars on top of it.
   const mixed = chartKitFormsUsed(type, data).length > 1;
+  const stacking = isStacking(input);
+  const edges = stacking ? stackEdges(input, rows) : undefined;
 
   return data.series.map((series, seriesIndex) => {
     const values: (number | null)[] = [];
@@ -273,7 +360,21 @@ export function buildChartKitDatasets(input: ChartKitRenderInput): ChartKitDatas
       case 'hbar':
         return {
           ...base,
-          borderRadius: style.barRadius,
+          ...(edges
+            ? {
+                // `false` rather than the default `'start'`, which zeroes the
+                // radii on the edge a bar grows from and so would square off
+                // the very end this is rounding.
+                borderSkipped: false,
+                borderRadius: (context: { dataIndex: number }) =>
+                  stackCorners(
+                    edges.leading[seriesIndex][context.dataIndex] ?? false,
+                    edges.trailing[seriesIndex][context.dataIndex] ?? false,
+                    horizontal,
+                    style.barRadius,
+                  ),
+              }
+            : { borderRadius: style.barRadius }),
           maxBarThickness: style.barThickness,
           // `categoryPercentage` is the share of the slot the whole group
           // takes; `barPercentage` divides that between grouped series. Only
@@ -402,6 +503,11 @@ function valueScale(input: ChartKitRenderInput, axis: ChartKitAxis) {
     position,
     stacked: isStacking(input),
     beginAtZero,
+    // Bounds apply to the primary axis only. A second axis exists because its
+    // series are measured in something else, so one pair of bounds could not
+    // honestly mean the same thing on both.
+    ...(axis === 'left' && input.axisMin !== undefined ? { min: input.axisMin } : {}),
+    ...(axis === 'left' && input.axisMax !== undefined ? { max: input.axisMax } : {}),
     grid: {
       color: theme.grid,
       drawTicks: false,
@@ -411,6 +517,11 @@ function valueScale(input: ChartKitRenderInput, axis: ChartKitAxis) {
     },
     ticks: {
       ...chrome.ticks,
+      // A count has no half. Without a step, a scale topping out at 2 offers
+      // 0, 0.5, 1, 1.5, 2 — four of which cannot happen.
+      ...(axis === 'left' && input.axisStep !== undefined
+        ? { stepSize: input.axisStep }
+        : {}),
       ...(axisFormat
         ? { callback: (value: unknown) => axisFormat(Number(value), axis) }
         : {}),

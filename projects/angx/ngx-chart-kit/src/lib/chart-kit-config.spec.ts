@@ -12,6 +12,7 @@ import {
   usesRightAxis,
   type ChartKitRenderInput,
   type ChartKitUpdatable,
+  type ChartKitCorners,
 } from './chart-kit-config';
 import { createDefaultValueFormat } from './chart-kit-table';
 import { readChartKitTheme } from './chart-kit-theme';
@@ -197,6 +198,83 @@ describe('buildChartKitOptions', () => {
   it('turns animation off rather than shortening it', () => {
     expect(buildChartKitOptions(input('bar', { animate: false })).animation).toBe(false);
     expect(buildChartKitOptions(input('bar')).animation).toEqual({ duration: 420 });
+  });
+
+  it('rounds only the outer ends of a stack, per category', () => {
+    const datasets = buildChartKitDatasets(
+      input('hbar', {
+        stacked: true,
+        seriesStyle: { barRadius: 6 },
+        data: {
+          labels: ['Mix'],
+          series: [
+            { label: 'Big', data: [900] },
+            { label: 'Middle', data: [80] },
+            { label: 'Sliver', data: [2] },
+          ],
+        },
+      }),
+    );
+
+    const corners = (index: number) =>
+      (datasets[index].borderRadius as (c: { dataIndex: number }) => ChartKitCorners)({
+        dataIndex: 0,
+      });
+
+    // First segment takes the left end, last takes the right, middle nothing.
+    expect(corners(0)).toEqual({ topLeft: 6, bottomLeft: 6, topRight: 0, bottomRight: 0 });
+    expect(corners(1)).toEqual({ topLeft: 0, bottomLeft: 0, topRight: 0, bottomRight: 0 });
+    expect(corners(2)).toEqual({ topLeft: 0, bottomLeft: 0, topRight: 6, bottomRight: 6 });
+    expect(datasets[0].borderSkipped).toBe(false);
+  });
+
+  it('skips a zero when deciding where a stack ends', () => {
+    const datasets = buildChartKitDatasets(
+      input('bar', {
+        stacked: true,
+        seriesStyle: { barRadius: 4 },
+        data: {
+          labels: ['Jan'],
+          series: [
+            { label: 'Real', data: [10] },
+            { label: 'Absent', data: [0] },
+          ],
+        },
+      }),
+    );
+    const corners = (index: number) =>
+      (datasets[index].borderRadius as (c: { dataIndex: number }) => ChartKitCorners)({
+        dataIndex: 0,
+      });
+
+    // The only visible segment is both ends of its stack: a vertical bar
+    // rounds bottom and top, and the invisible zero rounds nothing.
+    expect(corners(0)).toEqual({ bottomLeft: 4, bottomRight: 4, topLeft: 4, topRight: 4 });
+    expect(corners(1)).toEqual({ bottomLeft: 0, bottomRight: 0, topLeft: 0, topRight: 0 });
+  });
+
+  it('leaves an unstacked bar a plain radius', () => {
+    const [bar] = buildChartKitDatasets(input('bar', { seriesStyle: { barRadius: 3 } }));
+    expect(bar.borderRadius).toBe(3);
+    expect(bar.borderSkipped).toBeUndefined();
+  });
+
+  it('bounds the primary value axis, and only that one', () => {
+    const options = buildChartKitOptions(
+      input('bar', {
+        axisMin: 0,
+        axisMax: 1026,
+        data: {
+          labels: ['A'],
+          series: [
+            { label: 'Left', data: [1] },
+            { label: 'Right', data: [2], axis: 'right' },
+          ],
+        },
+      }),
+    );
+    expect(options.scales!['left']).toMatchObject({ min: 0, max: 1026 });
+    expect(options.scales!['right']).not.toHaveProperty('max');
   });
 
   it('draws both axes by default and neither when asked for none', () => {

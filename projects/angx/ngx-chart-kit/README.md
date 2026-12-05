@@ -210,6 +210,9 @@ and naming any stack turns stacking on without the flag.
 | `axisFormat` | `ChartKitAxisFormat` | — | Formats a value-axis tick. Told which axis, so each can differ. |
 | `categoryFormat` | `ChartKitCategoryFormat` | — | Shortens a category label for its tick. The table keeps the full one. |
 | `seriesStyle` | `ChartKitSeriesStyle` | — | Line, area and bar defaults, overridable per series. |
+| `axes` | `'both' \| 'category' \| 'value' \| 'none'` | `'both'` | Which axes to draw. `'none'` leaves a bare plot area. Hides ink, never data. |
+| `axisMin` / `axisMax` | `number` | — | Bounds for the primary value axis. Set `axisMax` to a stack's total to make a summary bar fill its card. |
+| `axisStep` | `number` | — | Interval between value-axis ticks. `1` for a count, which has no half. |
 | `cutout` | `string \| number` | `'62%'` | Hole size of a doughnut. |
 | `showShare` | `boolean` | `false` | Append each value's share of its series total — `1,200 (24%)`. |
 | `selectable` | `boolean` | `false` | Render table values as buttons that emit `pointSelect`. |

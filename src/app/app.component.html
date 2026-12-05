@@ -161,6 +161,19 @@
   </div>
 </section>
 
+<section class="panel">
+  <h2>A real dashboard, rebuilt</h2>
+  <p class="note">
+    Panels from a production case-management dashboard, reproduced with nothing but this library
+    and CSS custom properties. The mix bar is a stacked <code>hbar</code> with
+    <code>axes="none"</code> and its axis maximum set to the stack total, which is what makes it
+    fill the card and round at both ends; the case count steps in whole cases via
+    <code>axisStep</code>; and its legend is ordinary markup, because a share belongs next to the
+    label and chart.js's legend draws labels only.
+  </p>
+  <app-dashboard-panels />
+</section>
+
 <footer class="page-footer">
   <p>
     Built by
