@@ -10,21 +10,28 @@ import {
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-/** A quiet period: two cases, both in December, and one payment. */
+/** Invented figures for a service desk. Nobody's data, and shaped so every
+ * panel has something to draw. */
 const CASES: ChartKitData = {
   labels: MONTHS,
   series: [
-    { label: 'Divorce Cases', key: 'divorce', data: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2] },
-    { label: 'Corporation Cases', key: 'corporation', data: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
-    { label: 'Bankruptcy Cases', key: 'bankruptcy', data: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
-    { label: 'Translations', key: 'translations', data: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
-    { label: 'Immigration Matters', key: 'immigration', data: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
+    { label: 'Support', key: 'support', data: [7, 8, 6, 9, 10, 8, 7, 9, 11, 10, 12, 13] },
+    { label: 'Onboarding', key: 'onboarding', data: [2, 3, 2, 3, 4, 3, 2, 3, 4, 4, 5, 5] },
+    { label: 'Maintenance', key: 'maintenance', data: [2, 2, 1, 2, 3, 2, 2, 3, 3, 3, 4, 4] },
+    { label: 'Consulting', key: 'consulting', data: [1, 1, 2, 1, 2, 1, 1, 2, 2, 2, 3, 2] },
+    { label: 'Training', key: 'training', data: [0, 1, 0, 1, 1, 1, 0, 1, 2, 1, 2, 1] },
   ],
 };
 
 const PAYMENTS: ChartKitData = {
   labels: MONTHS,
-  series: [{ label: 'Payments', key: 'payments', data: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 480] }],
+  series: [
+    {
+      label: 'Payments',
+      key: 'payments',
+      data: [4800, 5200, 4400, 6100, 7300, 6200, 5100, 6800, 8600, 7400, 9200, 9800],
+    },
+  ],
 };
 
 @Component({
@@ -40,8 +47,8 @@ const PAYMENTS: ChartKitData = {
           <span class="tile__foot">avg/month {{ average }}</span>
         </div>
         <div>
-          <span class="tile__label">YEAR TO DATE</span>
-          <strong class="tile__value">{{ total }}</strong>
+          <span class="tile__label">PAYMENTS, 12 MONTHS</span>
+          <strong class="tile__value">{{ paymentsTotal }}</strong>
         </div>
         <div>
           <span class="tile__label">BUSIEST MONTH</span>
@@ -61,7 +68,7 @@ const PAYMENTS: ChartKitData = {
           categoryHeader="Month"
           [stacked]="true"
           [seriesStyle]="{ barRadius: 3, barWidth: 0.55 }"
-          [axisStep]="1"
+          [axisStep]="4"
           [height]="260"
         />
       </section>
@@ -75,8 +82,8 @@ const PAYMENTS: ChartKitData = {
           categoryHeader="Month"
           [legend]="false"
           [seriesStyle]="{ fillOpacity: 0.1 }"
-          [axisMax]="500"
-          [axisStep]="50"
+          [axisMax]="10000"
+          [axisStep]="2000"
           [valueFormat]="money"
           [axisFormat]="moneyAxis"
           [height]="260"
@@ -128,11 +135,11 @@ const PAYMENTS: ChartKitData = {
       font: 14px/1.5 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
       color: #1b2a3d;
 
-      --chart-kit-series-divorce: #0f9b8e;
-      --chart-kit-series-corporation: #a435f0;
-      --chart-kit-series-bankruptcy: #b4690e;
-      --chart-kit-series-translations: #3b82d6;
-      --chart-kit-series-immigration: #0b6e63;
+      --chart-kit-series-support: #0f9b8e;
+      --chart-kit-series-onboarding: #a435f0;
+      --chart-kit-series-maintenance: #b4690e;
+      --chart-kit-series-consulting: #3b82d6;
+      --chart-kit-series-training: #0b6e63;
       --chart-kit-series-payments: #0f9b8e;
       --chart-kit-grid: rgb(27 42 61 / 0.07);
       --chart-kit-muted: #7a8696;
@@ -245,11 +252,11 @@ export class DashboardPanelsComponent {
   );
 
   private readonly colors: Record<string, string> = {
-    divorce: '#0f9b8e',
-    corporation: '#a435f0',
-    bankruptcy: '#b4690e',
-    translations: '#3b82d6',
-    immigration: '#0b6e63',
+    support: '#0f9b8e',
+    onboarding: '#a435f0',
+    maintenance: '#b4690e',
+    consulting: '#3b82d6',
+    training: '#0b6e63',
   };
 
   readonly mixLegend = computed(() => {
@@ -267,6 +274,10 @@ export class DashboardPanelsComponent {
   );
 
   readonly average = Math.round(this.total / 12);
+
+  readonly paymentsTotal = `$${PAYMENTS.series[0].data
+    .reduce<number>((sum, value) => sum + (value ?? 0), 0)
+    .toLocaleString()}`;
 
   readonly busiest = MONTHS.map((month, index) => ({
     month,
