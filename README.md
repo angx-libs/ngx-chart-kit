@@ -221,7 +221,7 @@ and naming any stack turns stacking on without the flag.
 | `seriesStyle` | `ChartKitSeriesStyle` | — | Line, area and bar defaults, overridable per series. |
 | `axes` | `'both' \| 'category' \| 'value' \| 'none'` | `'both'` | Which axes to draw. `'none'` leaves a bare plot area. Hides ink, never data. |
 | `axisMin` / `axisMax` | `number` | — | Bounds for the primary value axis. Set `axisMax` to a stack's total to make a summary bar fill its card. |
-| `axisStep` | `number` | — | Interval between value-axis ticks. `1` for a count, which has no half. |
+| `axisStep` | `number` | — | Interval between value-axis ticks. `1` for a count, which has no half. A request, not a rule: chart.js drops it when it would crowd the axis, so scale it with the data. |
 | `cutout` | `string \| number` | `'62%'` | Hole size of a doughnut. |
 | `showShare` | `boolean` | `false` | Append each value's share of its series total — `1,200 (24%)`. |
 | `selectable` | `boolean` | `false` | Render table values as buttons that emit `pointSelect`. |
@@ -302,15 +302,15 @@ a square baseline, an area is a wash under its line rather than a block of
 colour, grid lines sit at 9% of the text colour, and chart text is 11px in the
 muted colour so it stays below the page's own body text.
 
-These panels are a production dashboard rebuilt with nothing but this library
+These panels are a service-desk dashboard drawn with nothing but this library
 and CSS custom properties — stat tiles aside, which are markup and should stay
-that way.
+that way. The figures are invented.
 
 ![Stat tiles, a stacked count bar, a payments area chart and a service-mix pill](https://raw.githubusercontent.com/angx-libs/ngx-chart-kit/master/docs/dashboard-panels.png)
 
 The mix bar is a stacked `hbar` with `axes="none"`, `barEnds: 'both'` and its
 axis maximum set to the stack total, which is what makes it fill its card and
-round at both ends. The count axis steps in whole cases via `axisStep`. Its
+round at both ends. The count axis steps via `axisStep`. Its
 legend is ordinary markup, because a share belongs beside its label and
 chart.js's legend draws labels only.
 

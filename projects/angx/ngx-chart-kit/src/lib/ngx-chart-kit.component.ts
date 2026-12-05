@@ -398,7 +398,16 @@ export class NgxChartKitComponent {
   readonly axisMin = input<number | undefined>(undefined);
   readonly axisMax = input<number | undefined>(undefined);
 
-  /** Interval between value-axis ticks. Set `1` for a count, which has no half. */
+  /**
+   * Interval between value-axis ticks. Set `1` for a count, which has no half.
+   *
+   * chart.js treats this as a request, not a rule: when the step would put
+   * more ticks on the axis than fit, it picks its own and yours is silently
+   * dropped. A step of `1` against a maximum of 2 is honoured; the same `1`
+   * against a maximum of 26 is not, and the axis comes back reading 11, 22,
+   * 33. Scale the step with the data rather than pinning it to `1` and
+   * assuming it held.
+   */
   readonly axisStep = input<number | undefined>(undefined);
 
   /**
